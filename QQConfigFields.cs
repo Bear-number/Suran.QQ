@@ -169,7 +169,7 @@ internal sealed class QQConfigFields
 
             Number(b, ref i, "读文件内容上限（字）", cfg.InboundFileMaxChars,
                 v => cfg.InboundFileMaxChars = v, 0, 20000);
-            Hint(b, ref i, "收到的文本类附件（txt/log/json/md/csv 等）读进上下文的最大字数，默认 4000；0 = 只给链接不读内容。");
+            Hint(b, ref i, "收到的文本类附件（txt/log/json/md/csv 等）读进上下文的最大字数，默认 0；0 = 不读，只给链接。");
 
             Switch(b, ref i, "注入引用内容", cfg.InjectQuotedContent, v => cfg.InjectQuotedContent = v);
             Hint(b, ref i, "开：有人引用回复时，把被引用那条的作者与正文（截断 300 字）一起注入。");
@@ -411,6 +411,8 @@ internal sealed class QQConfigFields
             TextArea(b, ref i, "常用功能提示词", cfg.MainPrompt, v => cfg.MainPrompt = v,
                 "留空用默认模板：发消息、媒体、语音、按钮、撤回、找人、群管理");
             Hint(b, ref i, "注入主 LLM 系统提示词，只写常用出口；完整文档仍走隐式加载。模板里可以直接写 <QQSend> 这类标签说明。");
+            b.OpenElement(i++, "div");
+            b.AddAttribute(i++, "style", "display:flex;flex-wrap:wrap;gap:8px;");
             ActionButton(b, ref i, "填入默认模板", () =>
             {
                 cfg.MainPrompt = QQModule.DefaultMainPrompt;
@@ -427,6 +429,7 @@ internal sealed class QQConfigFields
                 Refresh();
             });
             ActionButton(b, ref i, "重新注入", () => module?.Invoke()?.RefreshPrompt());
+            b.CloseElement();
             Hint(b, ref i, "「填入默认模板」把内置内容放进输入框，方便看着改；「恢复默认提示词」清空即回到内置模板。"
                 + "改完保存后点「重新注入」立即生效，不用重载插件。");
 
@@ -924,7 +927,6 @@ internal sealed class QQConfigFields
                 filter:brightness(0) invert(1) drop-shadow(0 14px 34px rgba(0,0,0,.22));
             }
             .br-page[data-theme="dark"] .br-hero-mascot{opacity:.8;}
-.br-page{--br-hero-image:url("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ae/Smartphone_with_ChatGPT_app_%2852917381673%29.jpg/1920px-Smartphone_with_ChatGPT_app_%2852917381673%29.jpg");}
 """);
         b.CloseElement();
     }

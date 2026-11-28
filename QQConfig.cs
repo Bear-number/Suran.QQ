@@ -210,8 +210,8 @@ public class QQConfig
     public string ButtonLimitNotifyText { get; set; } = "这个按钮已经用过啦";
 
     [DisplayName("收信·读取文件内容上限(字)")]
-    [Description("收到的文本类附件（txt/log/json/md/csv 等）读进上下文的最大字数，默认 4000；0 = 不读")]
-    public int InboundFileMaxChars { get; set; } = 4000;
+    [Description("收到的文本类附件（txt/log/json/md/csv 等）读进上下文的最大字数，默认 0；0 = 不读")]
+    public int InboundFileMaxChars { get; set; } = 0;
 
     [DisplayName("收信·语音本地识别")]
     [Description("开：把收到的语音下载下来，交给本机听觉模型（SenseVoice 等）转成文字补进上下文。没装听觉模型时自动跳过，默认关")]
