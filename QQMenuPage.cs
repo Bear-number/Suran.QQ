@@ -9,6 +9,7 @@ using AntDesign;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 
 namespace Suran.QQ;
 
@@ -26,6 +27,60 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
 {
     [Inject]
     public ConfigurationSystem Configurations { get; set; } = null!;
+
+    [Inject]
+    public IJSRuntime JS { get; set; } = null!;
+
+    ElementReference pageRef;
+    IJSObjectReference introScript;
+    IJSObjectReference introEffects;
+    bool introTried;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (introTried)
+            return;
+        introTried = true;
+        try
+        {
+            introScript ??= await JS.InvokeAsync<IJSObjectReference>("import", BreezeIntro.ScriptUri);
+            introEffects = await introScript.InvokeAsync<IJSObjectReference>("attach", pageRef, new
+            {
+                motion = true,
+                autoIntro = true,
+                introKey = "suran-qq-intro-v1",
+            });
+        }
+        catch (Exception)
+        {
+            notice = "开场动画未加载，下面的功能照常可用";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    void ReplayIntro()
+    {
+        IJSObjectReference effects = introEffects;
+        if (effects == null)
+            return;
+        _ = InvokeAsync(async () =>
+        {
+            try { await effects.InvokeVoidAsync("playIntro"); } catch { /* 页面切走就忽略 */ }
+        });
+    }
+
+    static async Task ReleaseIntroAsync(IJSObjectReference effects, IJSObjectReference script)
+    {
+        if (effects != null)
+        {
+            try { await effects.InvokeVoidAsync("dispose"); } catch { /* 连接已断 */ }
+            try { await effects.DisposeAsync(); } catch { /* 连接已断 */ }
+        }
+        if (script != null)
+        {
+            try { await script.DisposeAsync(); } catch { /* 连接已断 */ }
+        }
+    }
 
     System.Timers.Timer timer;
     string tab = "status";
@@ -69,6 +124,13 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             timer.Dispose();
             timer = null;
         }
+
+        IJSObjectReference effects = introEffects;
+        IJSObjectReference script = introScript;
+        introEffects = null;
+        introScript = null;
+        if (effects != null || script != null)
+            _ = ReleaseIntroAsync(effects, script);
     }
 
     protected override void OnParametersSet()
@@ -150,6 +212,9 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.OpenElement(i++, "div");
         b.AddAttribute(i++, "class", "br-page br-compact qq-root");
         b.AddAttribute(i++, "data-theme", QQConfigFields.ThemeOf(draft?.UiTheme));
+        b.AddElementReferenceCapture(i++, __value => pageRef = __value);
+
+        BreezeIntro.Build(b, ref i, QQHeroAssets.HeroImage, "EVERY EVENT FINDS YOU.");
         QQConfigFields.Styles(b, ref i);
         PageStyles(b, ref i);
 
@@ -208,6 +273,12 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             StateHasChanged();
         }));
         b.AddContent(i++, dark ? "◐ 粉色主题" : "◑ 黑夜主题");
+        b.CloseElement();
+        b.OpenElement(i++, "button");
+        b.AddAttribute(i++, "type", "button");
+        b.AddAttribute(i++, "class", "br-button br-small br-ghost");
+        b.AddAttribute(i++, "onclick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ReplayIntro()));
+        b.AddContent(i++, "↻ 重播开场");
         b.CloseElement();
         b.CloseElement();
 
@@ -687,6 +758,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
                 border:1px solid var(--bk-warn-line);border-radius:999px;padding:1px 8px;
             }
             """);
+        b.AddContent(seq++, BreezeIntro.Css);
         b.CloseElement();
     }
 }
