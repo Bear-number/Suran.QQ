@@ -117,6 +117,10 @@ public class QQConfig
     [Description("关闭后所有发送类工具不可用；收信与注入不受影响")]
     public bool EnableSend { get; set; } = true;
 
+    [DisplayName("发送·发出回执")]
+    [Description("开：每条消息发出去后在会话里回一句「已发出」（文本、markdown、按钮、图片、视频、语音、卡片、流式分片、输入状态都算）；关：不回。默认关")]
+    public bool SendReceipt { get; set; } = false;
+
     [DisplayName("回传·主动消息")]
     [Description("是否在会话里主动发消息，默认关。")]
     public bool AllowProactiveMessage { get; set; } = false;

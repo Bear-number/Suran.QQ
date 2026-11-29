@@ -221,6 +221,9 @@ internal sealed class QQConfigFields
             Switch(b, ref i, "允许发送消息", cfg.EnableSend, v => cfg.EnableSend = v);
             Hint(b, ref i, "关掉后所有发送类工具不可用，收信与注入不受影响。");
 
+            Switch(b, ref i, "发出回执", cfg.SendReceipt, v => cfg.SendReceipt = v);
+            Hint(b, ref i, "开：每条消息发出去后在会话里回一句「已发出」（文本、markdown、按钮、图片、视频、语音、卡片、流式分片、输入状态都算）。默认关。");
+
             Switch(b, ref i, "允许主动消息", cfg.AllowProactiveMessage, v => cfg.AllowProactiveMessage = v);
             Hint(b, ref i, "被动回复有平台窗口（群 5 分钟 5 次、单聊 60 分钟 4 次）；窗口外的主动消息要走这条，且受配额限制。"
                 + "默认关：不在会话里主动插话。");
@@ -409,7 +412,7 @@ internal sealed class QQConfigFields
                 + "开：完整文档常驻系统提示词，模型随时看得到全部工具。改完要重载插件。");
 
             TextArea(b, ref i, "常用功能提示词", cfg.MainPrompt, v => cfg.MainPrompt = v,
-                "留空用默认模板：发消息、媒体、语音、按钮、撤回、找人、群管理");
+                "留空用默认模板：发消息、markdown、按钮、媒体、语音、撤回、找人、群管理");
             Hint(b, ref i, "注入主 LLM 系统提示词，只写常用出口；完整文档仍走隐式加载。模板里可以直接写 <QQSend> 这类标签说明。");
             b.OpenElement(i++, "div");
             b.AddAttribute(i++, "style", "display:flex;flex-wrap:wrap;gap:8px;");

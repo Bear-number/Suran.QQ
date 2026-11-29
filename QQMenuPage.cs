@@ -220,7 +220,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
 
         b.OpenElement(i++, "div");
         b.AddAttribute(i++, "class", "br-hero");
-        b.AddAttribute(i++, "style", "min-height:clamp(300px,26vw,360px);margin-bottom:16px;"
+        b.AddAttribute(i++, "style", "margin-bottom:16px;"
             + "--br-hero-image:url(\"" + QQHeroAssets.HeroImage + "\");");
 
         b.OpenElement(i++, "div");
@@ -748,7 +748,8 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             /* 紧凑模式也显示票根，和 QChat 工作台一致 */
             .br-page.qq-root .br-hero-ticket{display:block !important;}
             /* qq-root 带了 br-compact，会把 hero 压矮；这里按 QChat 工作台的非紧凑尺寸补回来 */
-            .br-page.qq-root .br-hero-copy{width:54%;max-width:700px;padding:38px 42px 30px;}
+            .br-page.qq-root .br-hero{min-height:clamp(430px,41vw,486px);}
+            .br-page.qq-root .br-hero-copy{width:56%;max-width:800px;padding:38px 42px 30px;}
             .br-page.qq-root .br-hero-title{font-size:clamp(38px,4.05vw,60px);}
             .br-page.qq-root .br-title-line--accent{font-size:1.1em;}
             .br-page.qq-root .br-kicker{margin-bottom:18px;}

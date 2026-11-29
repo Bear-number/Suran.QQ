@@ -105,7 +105,8 @@ public partial class QQModule(
         - 回复当前这条 → `<QQSend>`：自动带上可回复的 msg_id，默认出口
         - 引用回复（带引用气泡）→ `<QQSend>` 或 `<QQSendText>` 上加 `quoteMessageId="last"`，引用本会话刚收到的那条；也可填真实 message id
         - 主动发文本 → `<QQSendText>`；图片/视频/文件 → `<QQSendMedia>`；语音条 → `<QQSendVoice>`（自动 TTS，不用自己找音频）
-        - 带按钮 → `<QQSendButton>`，或给上面两个传 `keyboardJson`，简化写法 `[{"label":"选项A","data":"a"}]`
+        - 发 markdown → `<QQSendText markdown="md 正文">`（text 填同一段即可，平台只取 markdown）：`# 标题`、`**加粗**`、`[文字](链接)`、`![说明](本地图片路径)` 都认，本地图片自动上传成素材；能纯文本就别用
+        - 发按钮 → `<QQSendButton buttonsJson="..."/>`，简化写法 `[{"label":"选项A","data":"a"}]`，多行给二维数组（每行 ≤5 个、最多 5 行）；也可给 `<QQSend>`/`<QQSendText>` 传 `keyboardJson`。自定义按钮要内邀权限，没开通就传开放平台申请到的按钮模版 `keyboardId`
         - 撤自己刚发的 → `<QQRecall>`，messageId 留空撤最近一条，平台只给 2 分钟
         - 群里 @ 某人 → 先 `<QQFindPerson keyword="昵称"/>` 拿 openid，再 `<QQSendText atOpenids="..." />`；光写名字 @ 不到，编的 openid 会被拒。@ 会自动转 markdown，这时候引用发不出去
         - 群管理：禁言 `<QQGroupMuteMembers>`；入群审批 `<QQGroupJoinRequests>` 查、`<QQGroupApproveJoinRequest>` 批
@@ -1388,7 +1389,7 @@ public partial class QQModule(
             payload["msg_id"] = recent;
         }
         JsonElement result = await SendMessageAsync(isGroup, targetId.Trim(), payload, "QQSendText");
-        interactor.Poke("[QQ官方机器人] 已发出" + (wantsMarkdown ? "（markdown" + (at.Count > 0 ? "，带 " + at.Count.ToString(CultureInfo.InvariantCulture) + " 个 @" : "") + "）" : "（纯文本）")
+        Receipt("[QQ官方机器人] 已发出" + (wantsMarkdown ? "（markdown" + (at.Count > 0 ? "，带 " + at.Count.ToString(CultureInfo.InvariantCulture) + " 个 @" : "") + "）" : "（纯文本）")
             + "：" + QQJson.Text(result, "id") + "\n" + QQRestClient.Shorten(body));
     }
 
@@ -1453,7 +1454,7 @@ public partial class QQModule(
             payload["msg_id"] = recent;
         }
         JsonElement result = await SendMessageAsync(isGroup, target, payload, "QQSendArk");
-        interactor.Poke("结构化卡片已发出（模板 " + templateId.ToString(CultureInfo.InvariantCulture) + "）：" + QQJson.Text(result, "id"));
+        Receipt("结构化卡片已发出（模板 " + templateId.ToString(CultureInfo.InvariantCulture) + "）：" + QQJson.Text(result, "id"));
     }
 
     /// <summary>模板 ID 与 kv 的形状平台文档写死了：template_id 只有 23/24/37 三个可选，kv 每项要么 value 要么 obj</summary>
@@ -1530,7 +1531,7 @@ public partial class QQModule(
             payload["msg_id"] = recent;
         }
         JsonElement result = await SendMessageAsync(isGroup, target, payload, "QQSendMedia");
-        interactor.Poke("[官方机器人] " + mediaType + " 已发出：" + QQJson.Text(result, "id"));
+        Receipt("[官方机器人] " + mediaType + " 已发出：" + QQJson.Text(result, "id"));
     }
 
     [XmlFunction(FunctionMode.OneShot)]
@@ -1564,7 +1565,7 @@ public partial class QQModule(
             throw new Exception("流式消息也要挂在一次对话上：msg_id 与 event_id 至少给一个（超窗口平台会拒）");
         }
         JsonElement result = await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/stream_messages", payload, DestroyCancellationToken);
-        interactor.Poke("流式分片 " + index.ToString(CultureInfo.InvariantCulture) + " 已发出（input_state " + inputState.ToString(CultureInfo.InvariantCulture) + "）"
+        Receipt("流式分片 " + index.ToString(CultureInfo.InvariantCulture) + " 已发出（input_state " + inputState.ToString(CultureInfo.InvariantCulture) + "）"
             + "\nstream_msg_id=" + QQJson.Text(result, "id")
             + "，剩余长度 " + QQJson.Integer(result, "remain_msg_len").ToString(CultureInfo.InvariantCulture)
             + (index == 0 && QQJson.Text(result, "id").Length > 0 ? "\n下一段把这个 id 填进 streamMsgId" : ""));
@@ -1589,7 +1590,7 @@ public partial class QQModule(
             ["msg_type"] = 6,
             ["input_notify"] = new JsonObject { ["input_type"] = 1, ["input_second"] = Math.Clamp(seconds, 1, 10) }
         }, DestroyCancellationToken);
-        interactor.Poke("已发出输入状态提示 " + Math.Clamp(seconds, 1, 10).ToString(CultureInfo.InvariantCulture) + " 秒，"
+        Receipt("已发出输入状态提示 " + Math.Clamp(seconds, 1, 10).ToString(CultureInfo.InvariantCulture) + " 秒，"
             + QQSendPolish.DescribeFrames(typingFrames[key], Configuration.TypingMaxFrames));
     }
 
@@ -1730,6 +1731,15 @@ public partial class QQModule(
         lines.Add("会话台账：" + lastInboundMessageId.Count.ToString(CultureInfo.InvariantCulture) + " 个会话有可被动回复的 msg_id，"
             + "已见事件 " + seenEvents.Count.ToString(CultureInfo.InvariantCulture) + " 条，互动待回执 " + pendingInteractions.Count.ToString(CultureInfo.InvariantCulture) + " 条");
         interactor.Poke(string.Join("\n", lines));
+    }
+
+    /// <summary>发送成功的回执：默认不回，配置里开了「发出回执」才推。</summary>
+    void Receipt(string text)
+    {
+        if (Configuration.SendReceipt)
+        {
+            interactor.Poke(text);
+        }
     }
 
     void DetailLog(string message)
