@@ -1556,10 +1556,22 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("单聊打字机效果（流式，C2C 专用，50 QPS）。第一段不传 streamMsgId，之后每段都要带上上一次返回的 id；"
-        + "inputState=1 生成中、10 结束；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖")]
+        + "inputState=1 生成中、10 结束；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖。"
+        + "msgId 留空就挂本会话最近收到的那条，填 last 也行；只有走互动事件回填时才用 eventId")]
     public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "")
     {
         string user = Need(userOpenid, "userOpenid");
+        // 流式也要挂在一条真实消息上；别的发送函数都会把 last/最近 换成真实 id、再兜底本会话最近一条，这里补齐
+        string resolvedMsgId = ResolveQuoteId(false, user, msgId);
+        if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0
+            && lastInboundMessageId.TryGetValue(ConversationKey(false, user), out string recent) && recent.Length > 0)
+        {
+            resolvedMsgId = recent;
+        }
+        if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
+        {
+            throw new Exception("流式消息也要挂在一次对话上：msg_id 与 event_id 至少给一个（超窗口平台会拒）");
+        }
         JsonObject payload = new()
         {
             ["content_type"] = "text",
@@ -1572,17 +1584,13 @@ public partial class QQModule(
         {
             payload["stream_msg_id"] = streamMsgId.Trim();
         }
-        if (msgId.Trim().Length > 0)
+        if (resolvedMsgId.Length > 0)
         {
-            payload["msg_id"] = msgId.Trim();
+            payload["msg_id"] = resolvedMsgId;
         }
         if (eventId.Trim().Length > 0)
         {
             payload["event_id"] = eventId.Trim();
-        }
-        if (msgId.Trim().Length == 0 && eventId.Trim().Length == 0)
-        {
-            throw new Exception("流式消息也要挂在一次对话上：msg_id 与 event_id 至少给一个（超窗口平台会拒）");
         }
         JsonElement result = await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/stream_messages", payload, DestroyCancellationToken);
         Receipt("流式分片 " + index.ToString(CultureInfo.InvariantCulture) + " 已发出（input_state " + inputState.ToString(CultureInfo.InvariantCulture) + "）"
@@ -1605,11 +1613,17 @@ public partial class QQModule(
                 + "（msg_type=6 也占被动额度，用完就回不了话）");
             return;
         }
-        await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/messages", new JsonObject
+        JsonObject payload = new()
         {
             ["msg_type"] = 6,
             ["input_notify"] = new JsonObject { ["input_type"] = 1, ["input_second"] = Math.Clamp(seconds, 1, 10) }
-        }, DestroyCancellationToken);
+        };
+        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        {
+            payload["msg_id"] = recent;
+            payload["msg_seq"] = NextMessageSeq(recent);
+        }
+        await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/messages", payload, DestroyCancellationToken);
         Receipt("已发出输入状态提示 " + Math.Clamp(seconds, 1, 10).ToString(CultureInfo.InvariantCulture) + " 秒，"
             + QQSendPolish.DescribeFrames(typingFrames[key], Configuration.TypingMaxFrames));
     }
@@ -1670,7 +1684,7 @@ public partial class QQModule(
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("撤回一条本机器人发出去的消息。messageId 留空 = 撤这个会话里机器人最近发的那条；"
+    [Description("撤回一条本机器人发出去的消息。messageId 留空或填 last = 撤这个会话里机器人最近发的那条；"
         + "显示态 qqo-xxx 那种要先换成真实 id，否则平台报 40061001；官方撤回窗口只有 2 分钟")]
     public async Task QQRecall(string targetId, string messageId = "", string targetType = "group")
     {
@@ -1680,9 +1694,9 @@ public partial class QQModule(
             throw new Exception(targetError);
         }
         string id = (messageId ?? "").Trim();
-        if (id.Length == 0 && lastBotMessageId.TryGetValue(ConversationKey(isGroup, targetId.Trim()), out string remembered))
+        if (id.Length == 0 || id.Equals("last", StringComparison.OrdinalIgnoreCase) || id is "最近" or "上一条" or "刚刚")
         {
-            id = remembered;
+            id = lastBotMessageId.TryGetValue(ConversationKey(isGroup, targetId.Trim()), out string remembered) ? remembered : "";
         }
         if (id.Length == 0)
         {
