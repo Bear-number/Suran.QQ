@@ -408,8 +408,8 @@ internal sealed class QQConfigFields
         Panel(b, ref i, "运行与调试", () =>
         {
             Switch(b, ref i, "功能文档常驻", cfg.DocumentAlwaysResident, v => cfg.DocumentAlwaysResident = v);
-            Hint(b, ref i, "关（默认）：完整文档不常驻，模型输出 <QQModule/> 才注入，省 token；"
-                + "开：完整文档常驻系统提示词，模型随时看得到全部工具。改完要重载插件。");
+            Hint(b, ref i, "关（默认）：文档不常驻，模型输出 <QQModule/> 才注入那册，省 token；"
+                + "开：第一册常驻系统提示词。管理册（<QQManage/>）始终按需注入。改完要重载插件。");
 
             TextArea(b, ref i, "常用功能提示词", cfg.MainPrompt, v => cfg.MainPrompt = v,
                 "留空用默认模板：发消息、markdown、按钮、媒体、语音、撤回、找人、群管理");

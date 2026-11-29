@@ -119,16 +119,17 @@ public partial class QQModule(
         额度：被动回复群 5 分钟 5 次、单聊 60 分钟 4 次，超了平台报 40034128。到上限就别硬发，等对方再开口，或者攒成一条说。
         收信：图片/语音/视频只给链接，语音自带平台转好的文字（开了本地感官还有识别结果），文本类文件已经读进上下文——都别再去调视觉/听觉服务重复处理同一份附件。
 
-        频道、入群审批策略、指令面板、快捷菜单、markdown 素材、ark、未封装的原始 API 等完整用法，输出 `<QQModule/>` 读文档。
-        报参数缺失、标签不存在，也是先输出 `<QQModule/>` 看准签名再重试。
+        频道、入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
+        报标签不存在、参数缺失时，先输出对应的那一册（`<QQModule/>` 或 `<QQManage/>`）看准签名再重试。
         """;
 
     protected override Task OnAwake()
     {
+        XmlHandler all = new(this);
         XmlHandler handler = new(this)
         {
-            Description = "收发 QQ 群/私聊消息、发富媒体和按钮时用；"
-                + "这是 QQ 官方机器人（q.qq.com OpenAPI）通道，群管理与频道也走这里。",
+            Description = "收发 QQ 群/私聊消息、发富媒体和按钮、找人和查群时用；"
+                + "这是 QQ 官方机器人（q.qq.com OpenAPI）通道。",
             Explanation = "目标 ID 是 32 位十六进制 openid，不是 QQ 号也不是群号：群用 group_openid，私聊用 user_openid。"
                 + "注入进会话的消息首行形如 [QQ官方群聊消息(group_openid)] 或 [QQ官方私聊消息(user_openid)]，下一行是 [openid(昵称)]:正文"
                 + "（配置里填了所有者 openid 时，所有者的消息会标成 [openid(昵称，所有者)]）。"
@@ -142,21 +143,40 @@ public partial class QQModule(
                 + "按钮简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}]，多行给二维数组，每行 ≤5 个、最多 5 行。"
                 + "自定义按钮需要「内邀」权限，没开通时按钮不渲染；那就改用开放平台申请到的按钮模版，传 keyboardId。"
                 + "群聊里指令按钮点了只会把 @机器人 data 放进输入框、要用户自己按发送（平台规定，私聊才会点完自动发），这时先用 QQSendText 说明一句就行。"
-                + "\n收信附件：图片/语音/视频只给链接；语音自带平台 ASR 文本，配置开了本地感官还会多一行「本地识别」「视觉描述」；文本类文件已读进上下文。"
+                + "\n收信附件：图片/语音/视频只给链接；语音自带平台 ASR 文本，配置开了本地感官还会多一行「本地识别」「视觉描述」；文本类文件是否读进上下文看配置。"
                 + "不要再去调 VisionService/AuditoryService 重复处理同一份附件。"
                 + "\n限制：被动回复群 5 分钟 5 次、单聊 60 分钟 4 次（超了报 40034128），要接着说只能等对方再发或开「主动消息」；"
                 + "撤回只能撤机器人自己的、且 2 分钟内；qqo-xxx 显示态 id 不能直接拿去撤。"
-                + "\n没封装成工具的端点（频道 ark、群文件、部分白名单能力）用 QQApi：method + 文档相对 path + JSON body。连不上、收不到事件先跑 QQEnv。"
+                + "\n群管理（禁言/踢人/黑名单/入群审批）、频道与子频道、指令面板与快捷菜单、没封装的端点，在 `<" + QQDocBook.ManageName + "/>`。"
+                + "连不上、收不到事件先跑 QQEnv。",
+            Functions = all.Functions.FindAll(function => QQDocBook.IsCore(function.Name))
         };
-        // 默认关 = 文档不常驻：只登记函数，模型输出 <QQModule/> 时才把整份文档给它；打开就是文档常驻。
+        XmlHandler manage = new(QQDocBook.ManageName)
+        {
+            Description = "管 QQ 群和频道时用：禁言、踢人、黑名单、入群审批策略、群成员维护、"
+                + "频道与子频道、角色权限、公告、日程、帖子、指令面板与快捷菜单、没封装的原始端点。",
+            Explanation = "群用 group_openid，频道用 guild_id + channel_id，两者不是一回事。"
+                + "踢人、拉黑、频道踢人、改频道权限要先在配置里打开「高风险群管理」；单人禁言（可随时解除）、加群审批、只读查询不受限，"
+                + "敏感操作还认配置里的白名单（群主/管理员照常放行）。"
+                + "\n入群审批：先建策略再给策略加白名单，最后执行；改完策略要重新执行才生效。"
+                + "\n面板与菜单是给「指令按钮」用的自定义界面，改完要点一次更新才推到平台。"
+                + "没封装成工具的端点（频道 ark、群文件、部分白名单能力）用 QQApi：method + 文档相对 path + JSON body。"
+                + "\n发消息、发媒体、找人、查群在 `<QQModule/>`。",
+            Functions = all.Functions.FindAll(function => QQDocBook.IsCore(function.Name) == false)
+        };
+        // 默认关 = 文档不常驻：只登记函数，模型输出 <QQModule/> 时才把整册文档给它；打开就是第一册常驻。
         bool resident = Configuration?.DocumentAlwaysResident ?? false;
         functionCaller.RegisterHandler(handler,
             resident ? DocumentMode.Explicit : DocumentMode.None,
+            cancellationToken: DestroyCancellationToken);
+        functionCaller.RegisterHandler(manage,
+            DocumentMode.None,
             cancellationToken: DestroyCancellationToken);
         if (!resident)
         {
             DocumentEntry.Attach(functionCaller, handler, text => interactor.Poke(text), DestroyCancellationToken);
         }
+        DocumentEntry.Attach(functionCaller, manage, text => interactor.Poke(text), DestroyCancellationToken);
 
         InjectCommonPrompt();
         return Task.CompletedTask;
