@@ -35,13 +35,14 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
 
         int i = 0;
         b.OpenElement(i++, "div");
-        b.AddAttribute(i++, "class", "br-page br-compact");
+        b.AddAttribute(i++, "class", "br-page br-compact qqcfg-root");
         b.AddAttribute(i++, "data-theme", QQConfigFields.ThemeOf(Configuration?.UiTheme));
         b.AddAttribute(i++, "style",
             "height:auto;min-height:0;max-width:100%;overflow:visible;padding:22px;"
             + "display:grid;gap:16px;align-content:start;");
 
         QQConfigFields.Styles(b, ref i);
+        InjectCfgStyles(b, ref i);
 
         BuildHero(b, ref i);
 
@@ -78,24 +79,61 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
         bool dark = QQConfigFields.ThemeOf(Configuration?.UiTheme) == "dark";
 
         b.OpenElement(i++, "div");
-        b.AddAttribute(i++, "class", "br-panel");
+        b.AddAttribute(i++, "class", "br-hero");
+        b.AddAttribute(i++, "style", "margin-bottom:16px;"
+            + "--br-hero-image:url(\"" + QQHeroAssets.HeroImage + "\");");
 
         b.OpenElement(i++, "div");
-        b.AddAttribute(i++, "class", "br-panel-header");
+        b.AddAttribute(i++, "class", "br-hero-art");
+        b.CloseElement();
+
+        b.OpenElement(i++, "img");
+        b.AddAttribute(i++, "class", "br-hero-mascot");
+        b.AddAttribute(i++, "src", "https://cdn.jsdelivr.net/npm/simple-icons@11.14.0/icons/tencentqq.svg");
+        b.AddAttribute(i++, "alt", "");
+        b.CloseElement();
+
         b.OpenElement(i++, "div");
+        b.AddAttribute(i++, "class", "br-hero-copy");
 
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-kicker");
         b.AddContent(i++, "QQ OFFICIAL · OPENAPI");
         b.CloseElement();
 
-        b.OpenElement(i++, "h2");
-        b.AddAttribute(i++, "class", "br-panel-title");
-        b.AddContent(i++, "官方 OpenAPI");
+        b.OpenElement(i++, "h1");
+        b.AddAttribute(i++, "class", "br-hero-title");
+        b.OpenElement(i++, "span");
+        b.AddAttribute(i++, "class", "br-title-line");
+        b.AddContent(i++, "把 QQ 官方机器人的消息，");
+        b.CloseElement();
+        b.OpenElement(i++, "span");
+        b.AddAttribute(i++, "class", "br-title-line br-title-line--accent");
+        b.OpenElement(i++, "em");
+        b.AddContent(i++, "接进对话里");
+        b.CloseElement();
+        b.OpenElement(i++, "b");
+        b.AddContent(i++, "。");
+        b.CloseElement();
+        b.CloseElement();
         b.CloseElement();
 
+        b.OpenElement(i++, "p");
+        b.AddAttribute(i++, "class", "br-hero-lead");
+        b.AddContent(i++, "自己取 access_token 并续期、连 WebSocket 网关收事件，把 QQ 侧消息按会话形状注入 Alife，"
+            + "回复由模型调用发送工具发出。事件订阅、收信注入、群监听、语音条与调试都在「角色工作台 → QQ官方」里。");
         b.CloseElement();
 
+        b.OpenElement(i++, "div");
+        b.AddAttribute(i++, "class", "br-pills");
+        b.AddAttribute(i++, "style", "margin-top:12px;");
+        HeroNode(b, ref i, "填凭据");
+        HeroNode(b, ref i, "连网关");
+        HeroNode(b, ref i, "收发消息");
+        b.CloseElement();
+
+        b.OpenElement(i++, "div");
+        b.AddAttribute(i++, "style", "display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;");
         b.OpenElement(i++, "button");
         b.AddAttribute(i++, "type", "button");
         b.AddAttribute(i++, "class", "br-button br-small br-ghost");
@@ -107,23 +145,36 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
         }));
         b.AddContent(i++, dark ? "◐ 粉色主题" : "◑ 黑夜主题");
         b.CloseElement();
-
         b.CloseElement();
 
-        b.OpenElement(i++, "p");
-        b.AddAttribute(i++, "class", "br-note");
-        b.AddContent(i++, "自己取 access_token 并续期、连 WebSocket 网关收事件，把 QQ 侧消息按会话形状注入 Alife，"
-            + "回复由模型调用发送工具发出：文本、markdown、富媒体、按钮回调、群管理与频道管理都在这里。");
+        b.CloseElement();   // br-hero-copy
+
+        b.OpenElement(i++, "span");
+        b.AddAttribute(i++, "class", "br-hero-ticket");
+        b.AddAttribute(i++, "aria-hidden", "true");
+        b.OpenElement(i++, "strong");
+        b.AddContent(i++, "QQ OFFICIAL");
+        b.CloseElement();
+        b.OpenElement(i++, "span");
+        b.AddContent(i++, "OPENAPI ✦");
+        b.CloseElement();
         b.CloseElement();
 
-        b.OpenElement(i++, "div");
-        b.AddAttribute(i++, "class", "br-pills");
-        b.AddAttribute(i++, "style", "margin-top:12px;");
-        HeroNode(b, ref i, "填凭据");
-        HeroNode(b, ref i, "连网关");
-        HeroNode(b, ref i, "收发消息");
         b.CloseElement();
+    }
 
+    /// <summary>紧凑模式会压矮 hero 并隐藏票根，配置页要和工台入口一样高。</summary>
+    static void InjectCfgStyles(RenderTreeBuilder b, ref int seq)
+    {
+        b.OpenElement(seq++, "style");
+        b.AddContent(seq++, """
+            .br-page.qqcfg-root .br-hero{min-height:clamp(430px,41vw,486px);}
+            .br-page.qqcfg-root .br-hero-copy{width:56%;max-width:800px;padding:38px 42px 30px;}
+            .br-page.qqcfg-root .br-hero-title{font-size:clamp(38px,4.05vw,60px);}
+            .br-page.qqcfg-root .br-title-line--accent{font-size:1.06em;}
+            .br-page.qqcfg-root .br-kicker{margin-bottom:18px;}
+            .br-page.qqcfg-root .br-hero-ticket{display:block !important;}
+            """);
         b.CloseElement();
     }
 
