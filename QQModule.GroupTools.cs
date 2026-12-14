@@ -133,7 +133,8 @@ public partial class QQModule
             + "\n成员 " + QQJson.Integer(info, "group_member_num").ToString(CultureInfo.InvariantCulture) + " 人"
             + "，分类 " + QQJson.Text(info, "group_class_text", "（无）")
             + "\n简介：" + QQJson.Text(info, "group_finger_memo", "（无）")
-            + (tags.Count > 0 ? "\n标签：" + string.Join("、", tags) : ""));
+            + (tags.Count > 0 ? "\n标签：" + string.Join("、", tags) : "")
+            + (QQJson.Text(info, "union_group_openid").Length > 0 ? "\nunion_group_openid " + QQJson.Text(info, "union_group_openid") : ""));
     }
 
     [XmlFunction(FunctionMode.OneShot)]

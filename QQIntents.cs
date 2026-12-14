@@ -10,9 +10,14 @@ static class QQIntents
 {
     public const long groupAndPrivate = 1L << 25;
     public const long guilds = 1L << 0;
+    public const long guildMembers = 1L << 1;
+    public const long guildMessages = 1L << 9;
+    public const long guildMessageReactions = 1L << 10;
+    public const long directMessage = 1L << 12;
     public const long groupMember = 1L << 24;
     public const long interaction = 1L << 26;
     public const long messageAudit = 1L << 27;
+    public const long publicGuildMessages = 1L << 30;
 
     public static long FromConfig(QQConfig config)
     {
@@ -25,6 +30,22 @@ static class QQIntents
         {
             intents |= guilds;
         }
+        if (config.IntentGuildMembers)
+        {
+            intents |= guildMembers;
+        }
+        if (config.IntentGuildMessages)
+        {
+            intents |= guildMessages;
+        }
+        if (config.IntentGuildMessageReactions)
+        {
+            intents |= guildMessageReactions;
+        }
+        if (config.IntentDirectMessage)
+        {
+            intents |= directMessage;
+        }
         if (config.IntentGroupMember)
         {
             intents |= groupMember;
@@ -36,6 +57,10 @@ static class QQIntents
         if (config.IntentMessageAudit)
         {
             intents |= messageAudit;
+        }
+        if (config.IntentPublicGuildMessages)
+        {
+            intents |= publicGuildMessages;
         }
         return intents;
     }
@@ -51,6 +76,22 @@ static class QQIntents
         {
             names.Add("频道与子频道变化(1<<0)");
         }
+        if ((intents & guildMembers) != 0)
+        {
+            names.Add("频道成员变化(1<<1)");
+        }
+        if ((intents & guildMessages) != 0)
+        {
+            names.Add("频道全量消息(1<<9，私域)");
+        }
+        if ((intents & guildMessageReactions) != 0)
+        {
+            names.Add("频道表情表态(1<<10)");
+        }
+        if ((intents & directMessage) != 0)
+        {
+            names.Add("频道私信(1<<12)");
+        }
         if ((intents & groupMember) != 0)
         {
             names.Add("群成员变化(1<<24，白名单)");
@@ -62,6 +103,10 @@ static class QQIntents
         if ((intents & messageAudit) != 0)
         {
             names.Add("消息审核(1<<27)");
+        }
+        if ((intents & publicGuildMessages) != 0)
+        {
+            names.Add("频道@消息(1<<30)");
         }
         return names;
     }

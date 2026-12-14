@@ -569,4 +569,114 @@ public partial class QQModule
             + "/messages/" + Uri.EscapeDataString(Need(messageId, "messageId")));
         PokeJson("已撤回频道消息 " + messageId.Trim(), json);
     }
+
+    // ── 频道私信 / 禁言 / 身份组权限 ─────────────────────────────
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("和同一个频道里的成员创建私信会话，返回私信频道的 guild_id 与 channel_id，之后用 QQDirectMessageSend 发消息。"
+        + "机器人与用户必须有共同频道")]
+    public async Task QQDirectMessageCreate(string guildId, string userId)
+    {
+        string json = await InvokeAsync("POST", "/users/@me/dms", new JsonObject
+        {
+            ["recipient_id"] = Need(userId, "userId"),
+            ["source_guild_id"] = Need(guildId, "guildId")
+        });
+        PokeJson("私信会话已创建", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("往频道私信发一条文本（guildId 传创建私信会话时返回的那个）。"
+        + "主动消息每个机器人每天对一人 2 条、累计 200 条；被动回复没有条数限制")]
+    public async Task QQDirectMessageSend(string guildId, string text, string messageId = "")
+    {
+        string content = (text ?? "").Trim();
+        if (content.Length == 0)
+        {
+            throw new Exception("text 是空的");
+        }
+        JsonObject body = new() { ["content"] = content };
+        if (messageId.Trim().Length > 0)
+        {
+            body["msg_id"] = messageId.Trim();
+        }
+        string json = await InvokeAsync("POST",
+            "/dms/" + Uri.EscapeDataString(Need(guildId, "guildId")) + "/messages", body);
+        PokeJson("私信已发出", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("撤回机器人自己发的频道私信。私域机器人才能用")]
+    public async Task QQDirectMessageRecall(string guildId, string messageId)
+    {
+        string json = await InvokeAsync("DELETE",
+            "/dms/" + Uri.EscapeDataString(Need(guildId, "guildId"))
+            + "/messages/" + Uri.EscapeDataString(Need(messageId, "messageId")));
+        PokeJson("已撤回私信 " + messageId.Trim(), json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("禁言频道里的指定成员，seconds=0 表示解除。属于高风险操作，要先打开「高风险群管理」并过白名单")]
+    public async Task QQGuildMuteMember(string guildId, string userId, int seconds)
+    {
+        await RequireSensitiveCallerAsync("");
+        string json = await InvokeAsync("PATCH",
+            "/guilds/" + Uri.EscapeDataString(Need(guildId, "guildId"))
+            + "/members/" + Uri.EscapeDataString(Need(userId, "userId")) + "/mute",
+            new JsonObject { ["mute_seconds"] = Math.Max(0, seconds).ToString() });
+        PokeJson(seconds > 0 ? "已禁言成员 " + userId.Trim() : "已解除成员 " + userId.Trim() + " 的禁言", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("禁言整个频道（全员禁言），seconds=0 表示解除。属于高风险操作，要先打开「高风险群管理」并过白名单")]
+    public async Task QQGuildMuteAll(string guildId, int seconds)
+    {
+        await RequireSensitiveCallerAsync("");
+        string json = await InvokeAsync("PATCH",
+            "/guilds/" + Uri.EscapeDataString(Need(guildId, "guildId")) + "/mute",
+            new JsonObject { ["mute_seconds"] = Math.Max(0, seconds).ToString() });
+        PokeJson(seconds > 0 ? "已开启全员禁言" : "已解除全员禁言", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("查某个身份组在子频道里的权限位（身份组权限是独立接口，和成员权限不是一条）。50 QPS")]
+    public async Task QQChannelRolePermission(string channelId, string roleId)
+    {
+        string json = await InvokeAsync("GET",
+            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId"))
+            + "/roles/" + Uri.EscapeDataString(Need(roleId, "roleId")) + "/permissions");
+        PokeJson("子频道 " + channelId.Trim() + " 的身份组权限", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("改某个身份组在子频道里的权限。addPermissions 与 removePermissions 是权限字符串（如 \"1\"、\"4\"）。50 QPS")]
+    public async Task QQUpdateChannelRolePermission(string channelId, string roleId,
+        string addPermissions, string removePermissions)
+    {
+        await RequireSensitiveCallerAsync("");
+        JsonObject body = new()
+        {
+            ["add"] = (addPermissions ?? "").Trim(),
+            ["remove"] = (removePermissions ?? "").Trim()
+        };
+        if (body["add"]?.ToString().Length == 0 && body["remove"]?.ToString().Length == 0)
+        {
+            throw new Exception("addPermissions 与 removePermissions 至少给一个");
+        }
+        string json = await InvokeAsync("PUT",
+            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId"))
+            + "/roles/" + Uri.EscapeDataString(Need(roleId, "roleId")) + "/permissions", body);
+        PokeJson("身份组 " + roleId.Trim() + " 的子频道权限已更新", json);
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("拉某个身份组下的成员列表（startIndex 从 0 开始，limit 默认 100）。50 QPS")]
+    public async Task QQGuildRoleMembers(string guildId, string roleId, int startIndex = 0, int limit = 100)
+    {
+        string json = await InvokeAsync("GET",
+            "/guilds/" + Uri.EscapeDataString(Need(guildId, "guildId"))
+            + "/roles/" + Uri.EscapeDataString(Need(roleId, "roleId")) + "/members"
+            + Query(("start_index", Math.Max(0, startIndex).ToString()), ("limit", Math.Clamp(limit, 1, 1000).ToString())));
+        PokeJson("身份组 " + roleId.Trim() + " 的成员", json);
+    }
 }

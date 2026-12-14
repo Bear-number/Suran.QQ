@@ -142,6 +142,21 @@ internal sealed class QQConfigFields
 
             Switch(b, ref i, "频道与子频道变化", cfg.IntentGuilds, v => cfg.IntentGuilds = v);
             Hint(b, ref i, "GUILDS 位。只有玩 QQ 频道才需要，默认关。");
+
+            Switch(b, ref i, "频道成员变化", cfg.IntentGuildMembers, v => cfg.IntentGuildMembers = v);
+            Hint(b, ref i, "GUILD_MEMBER_ADD / UPDATE / REMOVE。私域频道才有成员事件。");
+
+            Switch(b, ref i, "频道全量消息", cfg.IntentGuildMessages, v => cfg.IntentGuildMessages = v);
+            Hint(b, ref i, "MESSAGE_CREATE / MESSAGE_DELETE，仅私域机器人可订阅，公域开了会被拒。");
+
+            Switch(b, ref i, "频道表情表态", cfg.IntentGuildMessageReactions, v => cfg.IntentGuildMessageReactions = v);
+            Hint(b, ref i, "MESSAGE_REACTION_ADD / MESSAGE_REACTION_REMOVE。");
+
+            Switch(b, ref i, "频道私信", cfg.IntentDirectMessage, v => cfg.IntentDirectMessage = v);
+            Hint(b, ref i, "DIRECT_MESSAGE_CREATE / DIRECT_MESSAGE_DELETE，机器人收到频道私信时。");
+
+            Switch(b, ref i, "频道@消息", cfg.IntentPublicGuildMessages, v => cfg.IntentPublicGuildMessages = v);
+            Hint(b, ref i, "AT_MESSAGE_CREATE，公域频道的 @ 消息；只会作为提示推给模型，不注入会话。");
         });
         start = i;
     }
@@ -225,7 +240,7 @@ internal sealed class QQConfigFields
             Hint(b, ref i, "开：每条消息发出去后在会话里回一句「已发出」（文本、markdown、按钮、图片、视频、语音、卡片、流式分片、输入状态都算）。默认关。");
 
             Switch(b, ref i, "允许主动消息", cfg.AllowProactiveMessage, v => cfg.AllowProactiveMessage = v);
-            Hint(b, ref i, "被动回复有平台窗口（群 5 分钟 5 次、单聊 60 分钟 4 次）；窗口外的主动消息要走这条，且受配额限制。"
+            Hint(b, ref i, "被动回复有平台窗口（群 60 分钟 5 次、机器人是群主/管理员时 50 次；单聊 60 分钟 4 次）；窗口外的主动消息要走这条，且受配额限制。"
                 + "默认关：不在会话里主动插话。");
 
             LabeledSelect(b, ref i, cfg.AtMarkupStyle, v => cfg.AtMarkupStyle = v, AtStyleOptions);
@@ -233,6 +248,9 @@ internal sealed class QQConfigFields
 
             Switch(b, ref i, "含 @ 强制 markdown", cfg.AtForceMarkdown, v => cfg.AtForceMarkdown = v);
             Hint(b, ref i, "开：正文里出现 @ 标记就自动按 markdown 发；关：可能显示成原始标记。");
+
+            Switch(b, ref i, "校验图片转存", cfg.MarkdownVerifyImageResource, v => cfg.MarkdownVerifyImageResource = v);
+            Hint(b, ref i, "开：markdown 里的图片转存失败时整条报错、不发送；关：照发，只是图不显示。");
 
             LabeledSelect(b, ref i, cfg.MediaConflictPrefer, v => cfg.MediaConflictPrefer = v, ConflictOptions);
             Hint(b, ref i, "markdown 与引用只能留一个：默认留 markdown 丢引用；选 reference 时，非必须场景退回纯文本发引用。");

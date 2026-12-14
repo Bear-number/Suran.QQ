@@ -18,14 +18,14 @@ static class QQDocBook
         // 自检
         "QQEnv",
         // 发消息与媒体
-        "QQSend", "QQSendText", "QQSendVoice", "QQSendButton", "QQSendArk", "QQSendMedia",
-        "QQStreamText", "QQTypingNotify", "QQRecall", "QQAnswerInteraction",
+        "QQSend", "QQSendText", "QQSendVoice", "QQSendButton", "QQSendArk", "QQSendPictureCard", "QQSendMedia",
+        "QQStreamText", "QQTypingNotify", "QQRecall", "QQAnswerInteraction", "QQExpandForward",
         // 找人、身份、分享
-        "QQFindPerson", "QQIdentityShow", "QQBindIdentity", "QQGenerateShareLink",
+        "QQFindPerson", "QQIdentityShow", "QQBindIdentity", "QQUserInfo", "QQGenerateShareLink",
         // markdown 图片素材
         "QQMarkdownImages", "QQUploadMarkdownImage", "QQDeleteMarkdownImage",
         // 查群
-        "QQGroupInfo", "QQGroupMembers", "QQGroupMemberInfo", "QQGroupBotState"
+        "QQGroupInfo", "QQGroupAnnounces", "QQGroupMembers", "QQGroupMemberInfo", "QQGroupBotState"
     };
 
     public static bool IsCore(string name) => core.Contains(name);

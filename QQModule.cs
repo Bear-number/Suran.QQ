@@ -40,9 +40,10 @@ public partial class QQModule(
     const string usersPath = "/v2/users/";
     const string groupsPath = "/v2/groups/";
     const string interactionPath = "/interactions/";
-    const int passiveReplyGroupSeconds = 300;
+    const int passiveReplyGroupSeconds = 3600;
     const int passiveReplyPrivateSeconds = 3600;
-    const int passiveReplyGroupTimes = 5;
+    // 群消息 60 分钟内默认 5 次；机器人是群主/管理员时平台放宽到 50 次，本地上限按放宽后的算，超没超交给平台判
+    const int passiveReplyGroupTimes = 50;
     const int passiveReplyPrivateTimes = 4;
 
     // 传输层按角色实例各存一份：连接、token、客户端、会话台账都跟着这个模块走。
@@ -57,6 +58,11 @@ public partial class QQModule(
     DateTime lastIdentitySaved = DateTime.MinValue;
     string gatewayStateText = "还没起连接";
     readonly Dictionary<string, string> lastInboundMessageId = new();
+    readonly Dictionary<string, string> lastInboundRefId = new();
+    /// <summary>收到的合并转发正文按消息 id 暂存：聊天里默认折叠，模型要看才展开</summary>
+    readonly Dictionary<string, string> forwardRecords = new();
+    readonly Queue<string> forwardRecordOrder = new();
+    readonly object forwardRecordGate = new();
     readonly Dictionary<string, string> lastBotMessageId = new();
     readonly Dictionary<string, (DateTime ExpireAtUtc, int Times)> replyBudget = new();
     readonly Dictionary<string, DateTime> seenEvents = new();
@@ -103,21 +109,25 @@ public partial class QQModule(
         目标 ID 是 32 位十六进制 openid，不是 QQ 号也不是群号：群用 `group_openid`，私聊用 `user_openid`，来源消息首行会带。
 
         - 回复当前这条 → `<QQSend>`：自动带上可回复的 msg_id，默认出口
-        - 引用回复（带引用气泡）→ `<QQSend>` 或 `<QQSendText>` 上加 `quoteMessageId="last"`，引用本会话刚收到的那条；也可填真实 message id
+        - 引用回复（带引用气泡）→ `<QQSend>` 或 `<QQSendText>` 上加 `quoteMessageId="last"`，引用本会话刚收到的那条；要指定具体某条就填平台给的 REFIDX 开头那个 id（不是消息 id）
         - 主动发文本 → `<QQSendText>`；图片/视频/文件 → `<QQSendMedia>`；语音条 → `<QQSendVoice>`（自动 TTS，不用自己找音频）
         - 发 markdown → `<QQSendText markdown="md 正文">`（text 填同一段即可，平台只取 markdown）：`# 标题`、`**加粗**`、`[文字](链接)`、`![说明](本地图片路径)` 都认，本地图片自动上传成素材；能纯文本就别用
         - 发按钮 → `<QQSendButton buttonsJson="..."/>`，简化写法 `[{"label":"选项A","data":"a"}]`，多行给二维数组（每行 ≤5 个、最多 5 行）；也可给 `<QQSend>`/`<QQSendText>` 传 `keyboardJson`。自定义按钮要内邀权限，没开通就传开放平台申请到的按钮模版 `keyboardId`
+        - 图文卡片（标题+描述+链接+缩略图）→ `<QQSendPictureCard>`，群聊单聊都支持
         - 撤自己刚发的 → `<QQRecall>`，messageId 留空撤最近一条，平台只给 2 分钟
         - 群里 @ 某人 → 先 `<QQFindPerson keyword="昵称"/>` 拿 openid，再 `<QQSendText atOpenids="..." />`；光写名字 @ 不到，编的 openid 会被拒。@ 会自动转 markdown，这时候引用发不出去
+        - @全体成员 → `atOpenids="all"`；要求机器人是群管理员，且每个群每天只能发一次
+        - 单聊里想把人叫回来 → `<QQSendText wakeup="true">`（互动召回，30 天内分 4 个周期各 1 条）
         - 群管理：禁言 `<QQGroupMuteMembers>`；入群审批 `<QQGroupJoinRequests>` 查、`<QQGroupApproveJoinRequest>` 批
         - 单聊要边说边显示 → `<QQStreamText>`：第一段不传 streamMsgId，之后每段带上一次返回的 id，最后 `inputState="10"` 收尾；普通回复别用它，还是 `<QQSend>`
         - 先给对方「正在输入」→ `<QQTypingNotify>`，它也占被动回复额度（默认最多 3 帧，别连发）
         - 连不上、收不到事件、主动发被拒 → 先跑 `<QQEnv/>` 自检；问「这机器人能不能主动推」用 `<QQGroupBotState>`
+        - 手里只有 openid 想查昵称/头像 → `<QQUserInfo>`；想读群公告或入群须知 → `<QQGroupAnnounces>`
         - 格式：纯文本最稳；要按钮或 markdown 才切，带上按钮或 markdown 就会丢掉引用
         - 群聊里点指令按钮只会把 @机器人 data 填进输入框，要用户自己按发送；这时先用 `<QQSendText>` 说明一句
 
-        额度：被动回复群 5 分钟 5 次、单聊 60 分钟 4 次，超了平台报 40034128。到上限就别硬发，等对方再开口，或者攒成一条说。
-        收信：图片/语音/视频只给链接，语音自带平台转好的文字（开了本地感官还有识别结果），文本类文件已经读进上下文——都别再去调视觉/听觉服务重复处理同一份附件。
+        额度：被动回复群 60 分钟 5 次（机器人是群主/管理员时 50 次）、单聊 60 分钟 4 次，超了平台报 40034128。到上限就别硬发，等对方再开口，或者攒成一条说。
+        收信：图片/语音/视频只给链接，语音自带平台转好的文字（开了本地感官还有识别结果），文本类文件已经读进上下文——都别再去调视觉/听觉服务重复处理同一份附件。对方发的 QQ 表情会显示成 `[表情:赞]` 这种文本，这只是给你读的，回复时别再写这种标记（发出去会变成普通文字），直接写字或用 emoji 字符。别人转发的聊天记录默认折叠成 `[合并转发消息 id=…]`，要真看内容再调 `<QQExpandForward messageId="…"/>`。
 
         频道、入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
         报标签不存在、参数缺失时，先输出对应的那一册（`<QQModule/>` 或 `<QQManage/>`）看准签名再重试。
@@ -136,7 +146,7 @@ public partial class QQModule(
                 + "\n出口怎么选："
                 + "\n· 回复当前这条 → QQSend（自动带上可回复的 msg_id，默认出口）；要引用着回就传 quoteMessageId=\"last\""
                 + "\n· 主动/另起一句 → QQSendText（同样支持 quoteMessageId=\"last\"）；要按钮 → QQSendButton，或给 QQSend/QQSendText 传 keyboardJson"
-                + "\n· 图片/视频/文件 → QQSendMedia；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）"
+                + "\n· 图片/视频/文件 → QQSendMedia；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
                 + "按钮/引用/markdown 三者互斥：带按钮就是 markdown，引用会被丢掉；要引用就别带按钮和 markdown。"
@@ -145,7 +155,7 @@ public partial class QQModule(
                 + "群聊里指令按钮点了只会把 @机器人 data 放进输入框、要用户自己按发送（平台规定，私聊才会点完自动发），这时先用 QQSendText 说明一句就行。"
                 + "\n收信附件：图片/语音/视频只给链接；语音自带平台 ASR 文本，配置开了本地感官还会多一行「本地识别」「视觉描述」；文本类文件是否读进上下文看配置。"
                 + "不要再去调 VisionService/AuditoryService 重复处理同一份附件。"
-                + "\n限制：被动回复群 5 分钟 5 次、单聊 60 分钟 4 次（超了报 40034128），要接着说只能等对方再发或开「主动消息」；"
+                + "\n限制：被动回复群 60 分钟 5 次（机器人是群主/管理员时 50 次）、单聊 60 分钟 4 次（超了报 40034128），要接着说只能等对方再发或开「主动消息」；"
                 + "撤回只能撤机器人自己的、且 2 分钟内；qqo-xxx 显示态 id 不能直接拿去撤。"
                 + "\n群管理（禁言/踢人/黑名单/入群审批）、频道与子频道、指令面板与快捷菜单、没封装的端点，在 `<" + QQDocBook.ManageName + "/>`。"
                 + "连不上、收不到事件先跑 QQEnv。",
@@ -457,6 +467,10 @@ public partial class QQModule(
             case "GROUP_MSG_REJECT":
             case "GROUP_MEMBER_ADD":
             case "GROUP_MEMBER_REMOVE":
+            case "GROUP_MEMBER_ROLE_CHANGE":
+            case "GROUP_BOT_PROACTIVE_MSG_CHANGE":
+            case "GROUP_BOT_RECV_SCOPE_CHANGE":
+            case "GROUP_BOT_PERMISSION_CHANGE":
             case "GROUP_JOIN_REQUEST":
                 interactor.Poke(DescribeGroupEvent(eventName, data)
                     + (QQJson.Text(data, "verify_info").Length > 0 ? "\n验证信息：" + QQRestClient.Shorten(data.ToString()) : ""));
@@ -468,6 +482,21 @@ public partial class QQModule(
             case "CHANNEL_UPDATE":
             case "CHANNEL_DELETE":
                 interactor.Poke(DescribeGuildEvent(eventName, data));
+                break;
+            case "AT_MESSAGE_CREATE":
+            case "MESSAGE_CREATE":
+            case "DIRECT_MESSAGE_CREATE":
+                interactor.Poke(DescribeChannelMessage(eventName, data));
+                break;
+            case "MESSAGE_DELETE":
+            case "PUBLIC_MESSAGE_DELETE":
+            case "DIRECT_MESSAGE_DELETE":
+            case "MESSAGE_REACTION_ADD":
+            case "MESSAGE_REACTION_REMOVE":
+            case "GUILD_MEMBER_ADD":
+            case "GUILD_MEMBER_UPDATE":
+            case "GUILD_MEMBER_REMOVE":
+                interactor.Poke(DescribeChannelEvent(eventName, data));
                 break;
             case "MESSAGE_AUDIT_PASS":
             case "MESSAGE_AUDIT_REJECT":
@@ -571,6 +600,17 @@ public partial class QQModule(
         {
             lastInboundMessageId[ConversationKey(isGroup, targetId)] = messageId;
         }
+        // 引用回复要的是 REFIDX_xxx，不是消息 id：它在 message_scene.ext 里
+        string referenceId = ReadMessageReferenceId(data);
+        if (referenceId.Length > 0 && targetId.Length > 0)
+        {
+            lastInboundRefId[ConversationKey(isGroup, targetId)] = referenceId;
+        }
+        // 群消息的 msg_id 也能拿去私聊回复发送者（2026-11 起的官方能力），按发送者另记一份
+        if (isGroup && messageId.Length > 0 && senderId.Length > 0)
+        {
+            lastInboundMessageId["gp:" + senderId] = messageId;
+        }
         if (targetId.Length > 0)
         {
             LastConversationTarget = targetId;
@@ -581,12 +621,40 @@ public partial class QQModule(
             RememberSpeaker(senderId, isGroup, targetId);
         }
         string body = QQJson.Text(data, "content");
-        if (QQJson.Integer(data, "message_type") == 3)
+        long messageType = QQJson.Integer(data, "message_type");
+        if (messageType == 3)
         {
             body = "[结构化卡片，正文取不到内容] " + body;
         }
+        if (messageType == 102)
+        {
+            // 聊天记录（合并转发）的 content 是整段展开的正文，默认折叠，模型要看再用 QQExpandForward
+            string expanded = body;
+            if (expanded.Length == 0)
+            {
+                StringBuilder merged = new();
+                foreach (JsonElement element in QQJson.Array(data, "msg_elements"))
+                {
+                    merged.Append(QQJson.Text(element, "content"));
+                }
+                expanded = merged.ToString();
+            }
+            body = messageId.Length > 0
+                ? "[合并转发消息 id=" + messageId + "，已折叠；要看内容用 <QQExpandForward messageId=\"" + messageId + "\"/>]"
+                : "[合并转发消息，已折叠；平台没给 id，展开不了]";
+            if (messageId.Length > 0 && expanded.Length > 0)
+            {
+                RememberForwardRecord(messageId, expanded);
+            }
+        }
         LearnPeople(data);
-        identities?.RememberNickname(senderId, QQJson.Text(author, "username"));
+        string authorName = QQJson.Text(author, "username");
+        if (authorName.Length == 0)
+        {
+            // 2026-11 起群消息事件带群内昵称，单聊事件也补了昵称
+            authorName = QQJson.Text(data, "member_nickname");
+        }
+        identities?.RememberNickname(senderId, authorName);
         // 指令按钮点下去就是一条 data 消息：超限 / 过期 / 重复的点击在这里拦下
         if (await ButtonClickBlocked(isGroup, targetId, senderId, body, messageId))
         {
@@ -596,6 +664,8 @@ public partial class QQModule(
         body = StripButtonToken(body);
         // <@openid> / <qqbot-at-user id="…"> 统一解析成「@昵称(openid)」，模型才认得出在叫谁
         body = ResolveAtMarkup(body);
+        // <faceType=1,faceId="76",ext="…"> 是 QQ 表情的原始标记，转成 [表情:赞]
+        body = ResolveFaceMarkup(body);
         if (isGroup)
         {
             string eventGroupName = QQJson.Text(data, "group_name");
@@ -612,14 +682,21 @@ public partial class QQModule(
             return;
         }
         string display = identities == null ? "昵称未知（通讯录没起来）" : identities.DisplayName(senderId);
-        if (isGroup && display == "昵称未知")
+        if (display == "昵称未知")
         {
-            // 群名片没学过：后台按成员接口补一次，下一条起就有昵称
-            ProbeMemberName(targetId, senderId);
+            // 群名片没学过：后台按成员接口补一次；私聊按用户信息接口补
+            if (isGroup)
+            {
+                ProbeMemberName(targetId, senderId);
+            }
+            else
+            {
+                ProbeUserName(senderId);
+            }
         }
         string groupName = isGroup && identities != null ? identities.GroupName(targetId) : "";
         string attachmentText = await DescribeAttachmentsAsync(data);
-        string quoted = Configuration.InjectQuotedContent ? DescribeQuoted(data) : "";
+        string quoted = Configuration.InjectQuotedContent ? ResolveFaceMarkup(DescribeQuoted(data)) : "";
         string speaker = "[" + senderId + "(" + display + (IsOwner(senderId) ? "，所有者" : "") + ")]";
         string head = isGroup
             ? "[QQ官方群聊消息(" + targetId + (groupName.Length > 0 ? "," + groupName : "") + ")]"
@@ -741,6 +818,8 @@ public partial class QQModule(
 
     static readonly Regex LegacyAtMarkup = new(@"<@!?([0-9A-Za-z\-_]+)>", RegexOptions.Compiled);
     static readonly Regex NewAtMarkup = new("<qqbot-at-user\\s+id\\s*=\\s*\"([^\"]+)\"\\s*/?>", RegexOptions.Compiled);
+    /// <summary>QQ 表情标记：&lt;faceType=1,faceId="76",ext="eyJ0ZXh0Ijoi6LWeIn0="&gt;，ext 是 base64 的 {"text":"赞"}</summary>
+    static readonly Regex FaceMarkup = new("<faceType=(\\d+),faceId=\"([^\"]*)\"(?:,ext=\"([^\"]*)\")?\\s*/?>", RegexOptions.Compiled);
 
     readonly Dictionary<string, DateTime> recentAtCopies = new(StringComparer.Ordinal);
 
@@ -764,6 +843,35 @@ public partial class QQModule(
         }
         text = LegacyAtMarkup.Replace(text, match => AtDisplay(match.Groups[1].Value));
         return NewAtMarkup.Replace(text, match => AtDisplay(match.Groups[1].Value));
+    }
+
+    /// <summary>把 QQ 表情标记换成 [表情:赞] 这种可读文本；ext 解不出来就退回 faceId</summary>
+    static string ResolveFaceMarkup(string text)
+    {
+        if (text.Length == 0 || text.Contains("<faceType=", StringComparison.Ordinal) == false)
+        {
+            return text;
+        }
+        return FaceMarkup.Replace(text, match => "[表情:" + FaceLabel(match.Groups[3].Value, match.Groups[2].Value) + "]");
+    }
+
+    static string FaceLabel(string extended, string faceId)
+    {
+        if (extended.Length == 0)
+        {
+            return faceId;
+        }
+        try
+        {
+            string json = Encoding.UTF8.GetString(Convert.FromBase64String(extended));
+            using JsonDocument document = JsonDocument.Parse(json);
+            string label = QQJson.Text(document.RootElement, "text");
+            return label.Length > 0 ? label : faceId;
+        }
+        catch (Exception error) when (error is FormatException or JsonException)
+        {
+            return faceId;
+        }
     }
 
     string AtDisplay(string openid)
@@ -866,6 +974,10 @@ public partial class QQModule(
             if (name.Length == 0 || name == "昵称未知")
             {
                 name = "某人";
+            }
+            if (QQJson.Integer(element, "message_type") == 102)
+            {
+                return "\n[引用 " + name + "(" + openid + ") 的合并转发消息（未展开）]";
             }
             string trimmed = content.Length > 300 ? content[..300] + "…" : content;
             return "\n[引用 " + name + "(" + openid + ")]" + trimmed;
@@ -1028,6 +1140,61 @@ public partial class QQModule(
         + (QQJson.Has(data, "type") ? " 类型=" + QQJson.Integer(data, "type").ToString(CultureInfo.InvariantCulture) : "")
         + (QQJson.Text(data, "op_user_id").Length > 0 ? " 操作人=" + QQJson.Text(data, "op_user_id") : "");
 
+    /// <summary>频道消息事件：给 model 一段可读文本，频道消息不进 Alife 会话</summary>
+    static string DescribeChannelMessage(string eventName, JsonElement data)
+    {
+        string name = "";
+        string userId = "";
+        if (data.TryGetProperty("author", out JsonElement author) && author.ValueKind == JsonValueKind.Object)
+        {
+            name = QQJson.Text(author, "username");
+            userId = QQJson.Text(author, "id");
+        }
+        return "[QQ频道消息 " + eventName + "] channel=" + QQJson.Text(data, "channel_id")
+            + " guild=" + QQJson.Text(data, "guild_id")
+            + "\n" + userId + "(" + (name.Length > 0 ? name : "未知") + ")：" + QQJson.Text(data, "content")
+            + (QQJson.Text(data, "id").Length > 0 ? "\nmessage_id=" + QQJson.Text(data, "id") : "");
+    }
+
+    /// <summary>频道里的删除、表态、成员变动：字段各不相同，抽成一段通用描述</summary>
+    static string DescribeChannelEvent(string eventName, JsonElement data)
+    {
+        string user = QQJson.Text(data, "user_id");
+        if (user.Length == 0 && data.TryGetProperty("user", out JsonElement profile) && profile.ValueKind == JsonValueKind.Object)
+        {
+            user = QQJson.Text(profile, "id");
+        }
+        string emoji = QQJson.Text(data, "emoji_id");
+        if (emoji.Length == 0 && data.TryGetProperty("emoji", out JsonElement emojiElement) && emojiElement.ValueKind == JsonValueKind.Object)
+        {
+            emoji = QQJson.Text(emojiElement, "id");
+        }
+        return "[QQ频道事件 " + eventName + "] guild=" + (QQJson.Text(data, "guild_id").Length > 0 ? QQJson.Text(data, "guild_id") : "-")
+            + " channel=" + (QQJson.Text(data, "channel_id").Length > 0 ? QQJson.Text(data, "channel_id") : "-")
+            + " user=" + (user.Length > 0 ? user : "-")
+            + (QQJson.Text(data, "message_id").Length > 0 ? " message_id=" + QQJson.Text(data, "message_id") : "")
+            + (emoji.Length > 0 ? " emoji=" + emoji : "");
+    }
+
+    /// <summary>引用回复要的是 REFIDX_xxx：官方把它放在 message_scene.ext 里，形如 "msg_idx=REFIDX_…"</summary>
+    static string ReadMessageReferenceId(JsonElement data)
+    {
+        if (data.TryGetProperty("message_scene", out JsonElement scene) == false
+            || scene.ValueKind != JsonValueKind.Object)
+        {
+            return "";
+        }
+        foreach (JsonElement item in QQJson.Array(scene, "ext"))
+        {
+            string text = item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : "";
+            if (text.StartsWith("msg_idx=", StringComparison.Ordinal))
+            {
+                return text["msg_idx=".Length..].Trim();
+            }
+        }
+        return "";
+    }
+
     static string DescribeGroupEvent(string eventName, JsonElement data)
     {
         string group = QQJson.Text(data, "group_openid");
@@ -1102,19 +1269,50 @@ public partial class QQModule(
 
     string TargetPath(bool isGroup, string targetId) => (isGroup ? groupsPath : usersPath) + Uri.EscapeDataString(targetId.Trim());
 
+    /// <summary>暂存合并转发正文：只留最近 50 条，重启即清空</summary>
+    void RememberForwardRecord(string messageId, string content)
+    {
+        lock (forwardRecordGate)
+        {
+            if (forwardRecords.ContainsKey(messageId))
+            {
+                return;
+            }
+            forwardRecords[messageId] = content;
+            forwardRecordOrder.Enqueue(messageId);
+            while (forwardRecordOrder.Count > 50)
+            {
+                forwardRecords.Remove(forwardRecordOrder.Dequeue());
+            }
+        }
+    }
+
+    /// <summary>可被动回复的 msg_id：本会话最近一条优先；私聊没有时退回该用户在群里最近那条（群消息私聊回复）</summary>
+    string PassiveMessageId(bool isGroup, string targetId)
+    {
+        string id = targetId.Trim();
+        if (lastInboundMessageId.TryGetValue(ConversationKey(isGroup, id), out string recent) && recent.Length > 0)
+        {
+            return recent;
+        }
+        return isGroup == false && lastInboundMessageId.TryGetValue("gp:" + id, out string fromGroup) ? fromGroup : "";
+    }
+
     async Task<JsonElement> SendMessageAsync(bool isGroup, string targetId, JsonObject payload, string operation)
     {
         string messageId = payload.TryGetPropertyValue("msg_id", out JsonNode replyTo) ? replyTo?.GetValue<string>() ?? "" : "";
         int limitSeconds = isGroup ? passiveReplyGroupSeconds : passiveReplyPrivateSeconds;
         int limitTimes = isGroup ? passiveReplyGroupTimes : passiveReplyPrivateTimes;
-        if (messageId.Length == 0 && Configuration.AllowProactiveMessage == false)
+        // event_id 被动回复与互动召回（is_wakeup）都不靠 msg_id，不该被「主动消息」开关挡住
+        bool quotaFree = payload.ContainsKey("event_id") || payload.ContainsKey("is_wakeup");
+        if (messageId.Length == 0 && quotaFree == false && Configuration.AllowProactiveMessage == false)
         {
-            throw new Exception("这条没有可被动回复的 msg_id，属于主动下发；平台的主动消息有配额（群侧未认证 30/qpm、每群每天 1000 条），"
+            throw new Exception("这条没有可被动回复的 msg_id，属于主动下发；平台的主动消息有配额（机器人维度未认证 30/qpm，单群 20/qpm），"
                 + "要发就把配置「回传·主动消息」打开，或者等对方先说话");
         }
         if (messageId.Length > 0 && ReplyBudgetExceeded(messageId, limitSeconds, limitTimes))
         {
-            throw new Exception("这条消息的被动回复额度已用完（" + (isGroup ? "群 5 分钟内最多 5 次" : "单聊 60 分钟内最多 4 次") + "），"
+            throw new Exception("这条消息的被动回复额度已用完（" + (isGroup ? "群 60 分钟内最多 5 次，机器人是群主/管理员时 50 次" : "单聊 60 分钟内最多 4 次") + "），"
                 + "平台会回 40034128；要接着说就得走主动消息或等对方再发一条");
         }
         if (messageId.Length > 0 && payload.ContainsKey("msg_seq") == false)
@@ -1217,12 +1415,12 @@ public partial class QQModule(
             interactor.Poke("[QQ官方机器人] 发送开关是关的，这条没发出去");
             return;
         }
-        JsonObject payload = BuildTextPayload(text, ConversationKey(isGroup, targetId.Trim()), isGroup);
+        JsonObject payload = BuildTextPayload(text, targetId.Trim(), isGroup);
         if (keyboardId.Trim().Length > 0)
         {
             // 平台预设的按钮模版：普通机器人走这条，不用内邀的自定义按钮权限
             payload["msg_type"] = QQSendPolish.markdownType;
-            payload["markdown"] = new JsonObject { ["content"] = text };
+            payload["markdown"] = MarkdownObject(text);
             payload["keyboard"] = new JsonObject { ["id"] = keyboardId.Trim() };
             payload.Remove("content");
         }
@@ -1236,7 +1434,7 @@ public partial class QQModule(
                 return;
             }
             payload["msg_type"] = QQSendPolish.markdownType;
-            payload["markdown"] = new JsonObject { ["content"] = text };
+            payload["markdown"] = MarkdownObject(text);
             payload["keyboard"] = plan.Keyboard;
             RegisterButtons(isGroup, targetId.Trim(), plan);
             // msg_type 改成 markdown 后，原来的纯文本字段要撤掉，别让平台同时收到 content 和 markdown
@@ -1265,14 +1463,14 @@ public partial class QQModule(
         }
     }
 
-    JsonObject BuildTextPayload(string text, string conversationKey, bool isGroup)
+    JsonObject BuildTextPayload(string text, string targetId, bool isGroup)
     {
         JsonObject payload = new();
         if (Configuration.AtForceMarkdown && QQSendPolish.HasAtMarker(text))
         {
             // 正文里有 @ 标记就必须按 markdown 发，纯文本下平台只把它当普通字符显示出来
             payload["msg_type"] = QQSendPolish.markdownType;
-            payload["markdown"] = new JsonObject { ["content"] = text };
+            payload["markdown"] = MarkdownObject(text);
         }
         else
         {
@@ -1281,10 +1479,10 @@ public partial class QQModule(
         }
         int limitSeconds = isGroup ? passiveReplyGroupSeconds : passiveReplyPrivateSeconds;
         int limitTimes = isGroup ? passiveReplyGroupTimes : passiveReplyPrivateTimes;
-        if (lastInboundMessageId.TryGetValue(conversationKey, out string messageId) && messageId.Length > 0
-            && ReplyBudgetExceeded(messageId, limitSeconds, limitTimes) == false)
+        string passiveId = PassiveMessageId(isGroup, targetId.Trim());
+        if (passiveId.Length > 0 && ReplyBudgetExceeded(passiveId, limitSeconds, limitTimes) == false)
         {
-            payload["msg_id"] = messageId;
+            payload["msg_id"] = passiveId;
         }
         return payload;
     }
@@ -1299,7 +1497,13 @@ public partial class QQModule(
         }
         if (id.Equals("last", StringComparison.OrdinalIgnoreCase) || id is "最近" or "上一条" or "刚刚")
         {
-            return lastInboundMessageId.TryGetValue(ConversationKey(isGroup, targetId.Trim()), out string cached) ? cached : "";
+            string key = ConversationKey(isGroup, targetId.Trim());
+            // 引用要的是 REFIDX_xxx；事件没带的时候退回消息 id，让平台自己去判
+            if (lastInboundRefId.TryGetValue(key, out string reference) && reference.Length > 0)
+            {
+                return reference;
+            }
+            return lastInboundMessageId.TryGetValue(key, out string cached) ? cached : "";
         }
         return id;
     }
@@ -1320,14 +1524,27 @@ public partial class QQModule(
         return false;
     }
 
+    /// <summary>markdown 对象：开了「校验图片转存」就带 force_verify_image_resource，图片转存失败时整条报错而不是静默丢图</summary>
+    JsonObject MarkdownObject(string content)
+    {
+        JsonObject markdown = new() { ["content"] = content };
+        if (Configuration.MarkdownVerifyImageResource)
+        {
+            markdown["force_verify_image_resource"] = true;
+        }
+        return markdown;
+    }
+
     [XmlFunction(FunctionMode.OneShot)]
     [Description("主动往某个 QQ 会话发一条文本/markdown（不带上下文，走的是当前会话最近一条消息的被动回复额度；没有额度就按平台规则报错）。"
         + "要带按钮就给 keyboardJson：按钮数组简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}] 就行，会自动转成 markdown+keyboard；"
         + "只给 keyboardJson 不给 markdown 时，正文会自动按 markdown 发，不会报错；markdown 与引用同时给会自动丢掉引用。"
         + "自定义按钮不显示时改用开放平台申请到的按钮模版：传 keyboardId。"
-        + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填真实 message id")]
+        + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填真实 message id；"
+        + "eventId 用事件回调（FRIEND_ADD / GROUP_ADD_ROBOT / C2C_MSG_RECEIVE 等）的 id 做被动回复；"
+        + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）")]
     public async Task QQSendText(string targetId, string text, string targetType = "group", string markdown = "", string keyboardJson = "",
-        string atOpenids = "", string quoteMessageId = "", string keyboardId = "")
+        string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false)
     {
         bool isGroup = IsGroupTarget(targetType, out string targetError);
         if (targetError.Length > 0)
@@ -1377,7 +1594,7 @@ public partial class QQModule(
         if (wantsMarkdown)
         {
             payload["msg_type"] = QQSendPolish.markdownType;
-            payload["markdown"] = new JsonObject { ["content"] = body };
+            payload["markdown"] = MarkdownObject(body);
             if (keyboardId.Trim().Length > 0)
             {
                 // 平台预设按钮模版：普通机器人走这条
@@ -1403,10 +1620,25 @@ public partial class QQModule(
         {
             payload["message_reference"] = new JsonObject { ["message_id"] = quoteMessageId.Trim() };
         }
-        string key = ConversationKey(isGroup, targetId.Trim());
-        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        if (eventId.Trim().Length > 0)
         {
-            payload["msg_id"] = recent;
+            payload["event_id"] = eventId.Trim();
+        }
+        else if (isWakeup)
+        {
+            if (isGroup)
+            {
+                throw new Exception("互动召回消息只能用在单聊");
+            }
+            payload["is_wakeup"] = true;
+        }
+        else
+        {
+            string recent = PassiveMessageId(isGroup, targetId.Trim());
+            if (recent.Length > 0)
+            {
+                payload["msg_id"] = recent;
+            }
         }
         JsonElement result = await SendMessageAsync(isGroup, targetId.Trim(), payload, "QQSendText");
         Receipt("[QQ官方机器人] 已发出" + (wantsMarkdown ? "（markdown" + (at.Count > 0 ? "，带 " + at.Count.ToString(CultureInfo.InvariantCulture) + " 个 @" : "") + "）" : "（纯文本）")
@@ -1468,13 +1700,79 @@ public partial class QQModule(
             ["ark"] = new JsonObject { ["template_id"] = templateId, ["kv"] = parsed }
         };
         string target = targetId.Trim();
-        string key = ConversationKey(isGroup, target);
-        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        string recent = PassiveMessageId(isGroup, target);
+        if (recent.Length > 0)
         {
             payload["msg_id"] = recent;
         }
         JsonElement result = await SendMessageAsync(isGroup, target, payload, "QQSendArk");
         Receipt("结构化卡片已发出（模板 " + templateId.ToString(CultureInfo.InvariantCulture) + "）：" + QQJson.Text(result, "id"));
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("发图文卡片（msg_type=8，群聊/单聊都支持）。title 1~50 字、description 1~200 字，"
+        + "url 与 picUrl 都必须是 https 链接且不超过 1024 字符；缩略图走平台转存，本地图片先用 QQSendMedia 发")]
+    public async Task QQSendPictureCard(string targetId, string title, string description, string url, string picUrl, string targetType = "group")
+    {
+        bool isGroup = IsGroupTarget(targetType, out string targetError);
+        if (targetError.Length > 0)
+        {
+            throw new Exception(targetError);
+        }
+        string problem = PictureCardProblem(title, description, url, picUrl);
+        if (problem.Length > 0)
+        {
+            throw new Exception("图文卡片结构不合法：" + problem);
+        }
+        if (Configuration.EnableSend == false)
+        {
+            throw new Exception("配置里「开关·发送消息」是关的");
+        }
+        string target = targetId.Trim();
+        JsonObject payload = new()
+        {
+            ["msg_type"] = 8,
+            ["card"] = new JsonObject
+            {
+                ["type"] = "tuwen",
+                ["content"] = new JsonObject
+                {
+                    ["title"] = title.Trim(),
+                    ["description"] = description.Trim(),
+                    ["url"] = url.Trim(),
+                    ["pic_url"] = picUrl.Trim()
+                }
+            }
+        };
+        string recent = PassiveMessageId(isGroup, target);
+        if (recent.Length > 0)
+        {
+            payload["msg_id"] = recent;
+        }
+        JsonElement result = await SendMessageAsync(isGroup, target, payload, "QQSendPictureCard");
+        Receipt("图文卡片已发出：" + QQJson.Text(result, "id"));
+    }
+
+    /// <summary>图文卡片四个字段都是平台写死的：长度与 https 限制不给过就会被整条拒</summary>
+    static string PictureCardProblem(string title, string description, string url, string picUrl)
+    {
+        if (title.Trim().Length is < 1 or > 50)
+        {
+            return "title 要 1~50 字";
+        }
+        if (description.Trim().Length is < 1 or > 200)
+        {
+            return "description 要 1~200 字";
+        }
+        if (url.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase) == false || url.Trim().Length > 1024)
+        {
+            return "url 必须是 https 链接且不超过 1024 字符";
+        }
+        if (picUrl.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase) == false || picUrl.Trim().Length > 1024)
+        {
+            return "picUrl 必须是 https 链接且不超过 1024 字符";
+        }
+        return "";
     }
 
     /// <summary>模板 ID 与 kv 的形状平台文档写死了：template_id 只有 23/24/37 三个可选，kv 每项要么 value 要么 obj</summary>
@@ -1511,7 +1809,7 @@ public partial class QQModule(
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("上传本地文件并发到 QQ。mediaType：image 图片 / video 视频 / voice 语音(自动转 silk；m4a、mp3、wav、ogg 等 ffmpeg 能解码的音频都可以) / file 文件；留空按扩展名自动判断。"
+    [Description("上传本地文件并发到 QQ。mediaType：image 图片 / video 视频 / voice 语音（平台直接认 silk、wav、mp3、flac，其它格式自动转 silk） / file 文件；留空按扩展名自动判断。"
         + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>6MB 走分片）")]
     public async Task QQSendMedia(string targetId, string mediaType = "", string localPath = "", string url = "", string targetType = "group")
     {
@@ -1545,10 +1843,10 @@ public partial class QQModule(
             ["msg_type"] = 7,
             ["media"] = new JsonObject { ["file_info"] = fileInfo }
         };
-        string key = ConversationKey(isGroup, target);
-        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        string passiveId = PassiveMessageId(isGroup, target);
+        if (passiveId.Length > 0)
         {
-            payload["msg_id"] = recent;
+            payload["msg_id"] = passiveId;
         }
         JsonElement result = await SendMessageAsync(isGroup, target, payload, "QQSendMedia");
         Receipt("[官方机器人] " + mediaType + " 已发出：" + QQJson.Text(result, "id"));
@@ -1563,10 +1861,9 @@ public partial class QQModule(
         string user = Need(userOpenid, "userOpenid");
         // 流式也要挂在一条真实消息上；别的发送函数都会把 last/最近 换成真实 id、再兜底本会话最近一条，这里补齐
         string resolvedMsgId = ResolveQuoteId(false, user, msgId);
-        if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0
-            && lastInboundMessageId.TryGetValue(ConversationKey(false, user), out string recent) && recent.Length > 0)
+        if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
         {
-            resolvedMsgId = recent;
+            resolvedMsgId = PassiveMessageId(false, user);
         }
         if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
         {
@@ -1618,10 +1915,11 @@ public partial class QQModule(
             ["msg_type"] = 6,
             ["input_notify"] = new JsonObject { ["input_type"] = 1, ["input_second"] = Math.Clamp(seconds, 1, 10) }
         };
-        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        string passiveId = PassiveMessageId(false, user);
+        if (passiveId.Length > 0)
         {
-            payload["msg_id"] = recent;
-            payload["msg_seq"] = NextMessageSeq(recent);
+            payload["msg_id"] = passiveId;
+            payload["msg_seq"] = NextMessageSeq(passiveId);
         }
         await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/messages", payload, DestroyCancellationToken);
         Receipt("已发出输入状态提示 " + Math.Clamp(seconds, 1, 10).ToString(CultureInfo.InvariantCulture) + " 秒，"
@@ -1704,6 +2002,33 @@ public partial class QQModule(
         }
         await RequireRest().DeleteAsync(TargetPath(isGroup, targetId.Trim()) + "/messages/" + Uri.EscapeDataString(id), DestroyCancellationToken);
         interactor.Poke("[QQ官方机器人] 已撤回 " + id + "（官方撤回窗口只有 2 分钟）");
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
+    [Description("展开一条被折叠的合并转发（聊天记录）。messageId 用聊天里「[合并转发消息 id=…]」给的那个；"
+        + "只对本次运行期间收到过的生效，重启或超出最近 50 条就取不到，只能让用户重发")]
+    public async Task QQExpandForward(string messageId)
+    {
+        string id = (messageId ?? "").Trim();
+        if (id.Length == 0)
+        {
+            throw new Exception("要展开哪一条？把聊天里「[合并转发消息 id=…]」的 id 传进来");
+        }
+        string content = "";
+        lock (forwardRecordGate)
+        {
+            if (forwardRecords.TryGetValue(id, out string cached))
+            {
+                content = cached;
+            }
+        }
+        if (content.Length == 0)
+        {
+            throw new Exception("没有这条合并转发的正文（可能超出最近 50 条或重启过），只能让用户再发一次");
+        }
+        string text = content.Length > 8000 ? content[..8000] + "\n…（转发内容过长，已截断）" : content;
+        interactor.Poke("合并转发 " + id + " 的内容：\n" + text);
+        await Task.CompletedTask;
     }
 
     [XmlFunction(FunctionMode.OneShot)]

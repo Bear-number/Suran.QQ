@@ -143,7 +143,7 @@ public partial class QQModule
         {
             ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" => "image",
             ".mp4" or ".mov" or ".m4v" or ".avi" or ".mkv" => "video",
-            ".silk" or ".slk" or ".sil" or ".mp3" or ".wav" or ".ogg" or ".amr" => "voice",
+            ".silk" or ".slk" or ".sil" or ".mp3" or ".wav" or ".flac" or ".ogg" or ".amr" => "voice",
             _ => "file"
         };
     }
@@ -229,7 +229,7 @@ public partial class QQModule
         {
             throw new Exception(voiceProblem);
         }
-        if (fileType == 3)
+        if (fileType == 3 && QQSendPolish.VoiceNeedsEncoding(path))
         {
             // 转换产物直接落缓存目录，临时 pcm 由 ConvertToSilkAsync 自己清掉
             file = await ConvertToSilkAsync(file);
@@ -843,10 +843,10 @@ public partial class QQModule
             ["msg_type"] = 7,
             ["media"] = new JsonObject { ["file_info"] = fileInfo }
         };
-        string key = ConversationKey(isGroup, target);
-        if (lastInboundMessageId.TryGetValue(key, out string recent) && recent.Length > 0)
+        string passiveId = PassiveMessageId(isGroup, target);
+        if (passiveId.Length > 0)
         {
-            payload["msg_id"] = recent;
+            payload["msg_id"] = passiveId;
         }
         await SendMessageAsync(isGroup, target, payload, "QQSendMedia");
     }

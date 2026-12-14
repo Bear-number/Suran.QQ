@@ -51,6 +51,26 @@ public class QQConfig
     [Description("QQ 频道事件位，只有用频道才需要，默认关。")]
     public bool IntentGuilds { get; set; } = false;
 
+    [DisplayName("事件·频道成员变化(1<<1)")]
+    [Description("GUILD_MEMBER_ADD / UPDATE / REMOVE。私域频道才有成员事件。")]
+    public bool IntentGuildMembers { get; set; } = false;
+
+    [DisplayName("事件·频道全量消息(1<<9)")]
+    [Description("MESSAGE_CREATE / MESSAGE_DELETE，只有私域机器人能订阅。")]
+    public bool IntentGuildMessages { get; set; } = false;
+
+    [DisplayName("事件·频道表情表态(1<<10)")]
+    [Description("MESSAGE_REACTION_ADD / MESSAGE_REACTION_REMOVE。")]
+    public bool IntentGuildMessageReactions { get; set; } = false;
+
+    [DisplayName("事件·频道私信(1<<12)")]
+    [Description("DIRECT_MESSAGE_CREATE / DIRECT_MESSAGE_DELETE，机器人收到用户私信时。")]
+    public bool IntentDirectMessage { get; set; } = false;
+
+    [DisplayName("事件·频道@消息(1<<30)")]
+    [Description("AT_MESSAGE_CREATE / PUBLIC_MESSAGE_DELETE，公域频道的 @ 消息。频道消息不会被注入会话，只作为提示推给模型。")]
+    public bool IntentPublicGuildMessages { get; set; } = false;
+
     [DisplayName("开关·注入会话")]
     [Description("开启后，QQ 侧收到的消息会以「像好友/群里发来的消息」的形式进入 Alife 会话，由主 Agent 决定要不要回、回什么。关掉就只留发送面，纯当外发通道用")]
     public bool InjectInboundMessages { get; set; } = true;
@@ -257,6 +277,10 @@ public class QQConfig
     [DisplayName("发送·含 @ 强制 markdown")]
     [Description("开：正文里出现 @ 标记就自动按 markdown 发（纯文本里 @ 只会显示成字符），默认开")]
     public bool AtForceMarkdown { get; set; } = true;
+
+    [DisplayName("发送·校验图片转存")]
+    [Description("开：markdown 里的图片转存失败时整条消息报错、不发送；关（默认）：转存失败也照发，只是图不显示")]
+    public bool MarkdownVerifyImageResource { get; set; } = false;
 
     [DisplayName("发送·引用与 markdown 冲突")]
     [Description("markdown = 优先 markdown，自动丢掉引用（默认）；reference = 优先引用，非必须场景退回纯文本")]

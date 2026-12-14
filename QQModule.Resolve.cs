@@ -18,6 +18,7 @@ public partial class QQModule
     const int memberProbeMaxEntries = 5000;
     readonly Dictionary<string, DateTime> groupNameProbeAt = new();
     readonly Dictionary<string, DateTime> memberNameProbeAt = new();
+    readonly Dictionary<string, DateTime> userNameProbeAt = new();
     readonly HashSet<string> probingGroupName = new();
     readonly HashSet<string> probingMemberName = new();
     // 探测跑在后台任务里，多个成员同时补名会并发读写上面这几张表
@@ -116,6 +117,46 @@ public partial class QQModule
                 {
                     probingMemberName.Remove(key);
                 }
+            }
+        });
+    }
+
+    /// <summary>私聊昵称未知时，后台拉一次用户基本信息（2026-11 新增的 /v2/users/{openid}/info）。</summary>
+    void ProbeUserName(string openid)
+    {
+        if (openid.Length == 0 || identities == null)
+        {
+            return;
+        }
+        lock (probeGate)
+        {
+            if (userNameProbeAt.TryGetValue(openid, out DateTime last) && DateTime.UtcNow - last < ProbeInterval)
+            {
+                return;
+            }
+            userNameProbeAt[openid] = DateTime.UtcNow;
+            if (userNameProbeAt.Count > memberProbeMaxEntries)
+            {
+                userNameProbeAt.Clear();
+            }
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var info = await RequireRest().GetAsync(
+                    "/v2/users/" + Uri.EscapeDataString(openid) + "/info", DestroyCancellationToken);
+                string name = QQJson.Text(info, "username");
+                if (name.Length > 0 && identities != null)
+                {
+                    identities.RememberNickname(openid, name);
+                    DetailLog("补到私聊昵称：" + openid + " → " + name);
+                }
+            }
+            catch (Exception ex)
+            {
+                DetailLog("拉用户信息失败（可能要好友关系）：" + openid + "｜" + ex.Message);
             }
         });
     }

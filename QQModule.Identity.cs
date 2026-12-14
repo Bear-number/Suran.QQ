@@ -99,6 +99,24 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
+    [Description("查某个用户的基本信息（昵称、头像、是否接收主动推送、union_openid）。10 QPS；"
+        + "用户与机器人没有好友关系时平台回 40184001。查到昵称会顺手写进通讯录")]
+    public async Task QQUserInfo(string userOpenid)
+    {
+        string openid = Need(userOpenid, "userOpenid");
+        JsonElement info = await RequireRest().GetAsync(usersPath + Uri.EscapeDataString(openid) + "/info", DestroyCancellationToken);
+        string name = QQJson.Text(info, "username");
+        if (name.Length > 0)
+        {
+            identities?.RememberNickname(openid, name);
+        }
+        interactor.Poke("用户 " + openid + "：" + (name.Length > 0 ? name : "（无昵称）")
+            + "\n头像：" + QQJson.Text(info, "avatar", "（没给）")
+            + "\n接收主动推送：" + (QQJson.Has(info, "allow_proactive_msg") ? (QQJson.Flag(info, "allow_proactive_msg") ? "是" : "否") : "接口没给")
+            + (QQJson.Text(info, "union_openid").Length > 0 ? "\nunion_openid " + QQJson.Text(info, "union_openid") : ""));
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
     [Description("用群成员接口一次性回填通讯录（群里所有人的 member_openid + 入群昵称）与群名。"
         + "每页最多 30 条、自己翻页；这接口是内邀/白名单，没权限会回 11253 并如实报出来")]
     public async Task QQLearnGroupMembers(string groupOpenid, int maxPages = learnMembersMaxPages)

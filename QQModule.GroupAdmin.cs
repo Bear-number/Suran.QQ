@@ -37,6 +37,39 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
+    [Description("查群公告列表（公告与入群须知合并，按时间倒序、游标翻页）。返回内容、发布人、是否置顶、已读人数与图片链接。"
+        + "30 QPS，白名单接口，没权限回 11253")]
+    public async Task QQGroupAnnounces(string groupOpenid, string cursor = "", int limit = 10)
+    {
+        string group = Need(groupOpenid, "groupOpenid");
+        string path = groupsPath + Uri.EscapeDataString(group) + "/announces?cursor=" + Uri.EscapeDataString(cursor.Trim())
+            + "&limit=" + Math.Clamp(limit, 1, 50).ToString(CultureInfo.InvariantCulture);
+        JsonElement body = await RequireRest().GetAsync(path, DestroyCancellationToken);
+        List<JsonElement> announces = QQJson.Array(body, "announces").ToList();
+        List<string> lines = new()
+        {
+            "群 " + group + " 公告 " + announces.Count.ToString(CultureInfo.InvariantCulture) + " 条"
+                + (QQJson.Text(body, "next_cursor").Length > 0 ? "（还有下一页）" : "")
+        };
+        foreach (JsonElement announce in announces)
+        {
+            lines.Add("- [" + QQJson.Text(announce, "type", "announcement") + "]" + (QQJson.Flag(announce, "pinned") ? "【置顶】" : "")
+                + " " + QQJson.Text(announce, "publisher_name", "?") + " 发布于 " + QQJson.Text(announce, "publish_time", "?")
+                + "，已读 " + QQJson.Integer(announce, "read_count").ToString(CultureInfo.InvariantCulture));
+            lines.Add("  " + QQJson.Text(announce, "content"));
+            foreach (JsonElement image in QQJson.Array(announce, "images"))
+            {
+                string url = image.ValueKind == JsonValueKind.String ? image.GetString() ?? "" : "";
+                if (url.Length > 0)
+                {
+                    lines.Add("  图：" + url);
+                }
+            }
+        }
+        interactor.Poke(string.Join("\n", lines));
+    }
+
+    [XmlFunction(FunctionMode.OneShot)]
     [Description("查单个群成员的信息（昵称、角色、是否机器人、入群时间、union_openid）。30 QPM，文档标着内邀接入中，没权限会回 11253")]
     public async Task QQGroupMemberInfo(string groupOpenid, string memberOpenid)
     {
