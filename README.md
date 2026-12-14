@@ -9,8 +9,10 @@
 - 群管理：群资料、成员列表与详情、禁言与全员禁言、踢人、加群审批策略与白名单、群黑名单
 - 敏感操作鉴权：踢人、拉黑、改频道权限前核对发起人，只认白名单里的人或群主管理员
 - 频道：我的频道、子频道创建与修改、成员与身份组、频道权限、API 权限申请
-- 频道公告、置顶、日程、子频道麦克风、帖子增删改查
+- 频道公告、置顶、日程、子频道麦克风、帖子增删改查；查群公告列表
 - 频道消息：发文本或 embed、表情回应、撤回
+- 频道私信：和同频道成员建私信会话、发私信、撤回私信（私域机器人）
+- 查用户资料：昵称、头像、是否接收主动推送、union_openid
 - 菜单与面板：查询设置菜单、创建面板与配置目标、生成分享链接
 - 身份展示与绑定、找人、markdown 图片上传与删除
 - 环境自检：检查配置与接口连通性
@@ -39,6 +41,11 @@
 | 事件·按钮互动(1<<26) | `IntentInteraction` | INTERACTION_CREATE：用户点了消息按钮或快捷菜单。要用按钮键盘就开它 | `false` |
 | 事件·消息审核(1<<27) | `IntentMessageAudit` | MESSAGE_AUDIT_PASS / MESSAGE_AUDIT_REJECT，内容过审结果 | `false` |
 | 事件·频道与子频道变化(1<<0) | `IntentGuilds` | QQ 频道事件位，只有用频道才需要，默认关。 | `false` |
+| 事件·频道成员变化(1<<1) | `IntentGuildMembers` | GUILD_MEMBER_ADD / UPDATE / REMOVE。私域频道才有成员事件。 | `false` |
+| 事件·频道全量消息(1<<9) | `IntentGuildMessages` | MESSAGE_CREATE / MESSAGE_DELETE，只有私域机器人能订阅。 | `false` |
+| 事件·频道表情表态(1<<10) | `IntentGuildMessageReactions` | MESSAGE_REACTION_ADD / MESSAGE_REACTION_REMOVE。 | `false` |
+| 事件·频道私信(1<<12) | `IntentDirectMessage` | DIRECT_MESSAGE_CREATE / DIRECT_MESSAGE_DELETE，机器人收到用户私信时。 | `false` |
+| 事件·频道@消息(1<<30) | `IntentPublicGuildMessages` | AT_MESSAGE_CREATE / PUBLIC_MESSAGE_DELETE，公域频道的 @ 消息。频道消息不会被注入会话，只作为提示推给模型。 | `false` |
 | 开关·注入会话 | `InjectInboundMessages` | 开启后，QQ 侧收到的消息会以「像好友/群里发来的消息」的形式进入 Alife 会话，由主 Agent 决定要不要回、回什么。关掉就只留发送面，纯当外发通道用 | `true` |
 | 群消息·全量注入策略 | `GroupMessageMode` | 仅 @ 时注入（默认）：没 @ 机器人的群消息只记可回复的 msg_id、不进会话；全部注入：每条群消息都进会话（容易刷屏）；群监听：唤醒词/概率激活，消息先缓存、按间隔成批推送，回复后或长时间没动静自动关闭 | `"at"` |
 | 群监听·唤醒词 | `GroupWakeWords` | 原始群消息里出现这些词就激活该群的监听，逗号分隔；@ 机器人同样会激活。群监听模式下生效 | `""` |
@@ -90,6 +97,7 @@
 | 素材·配额提醒阈值 | `MarkdownImageWarnAt` | markdown 素材图达到这个数量就在上传后提醒，平台上限 100，默认 90；0 = 不提醒 | `90` |
 | 发送·@ 标记形态 | `AtMarkupStyle` | legacy = <@openid>（平台自己下发用的那种，默认）；new = <qqbot-at-user id="…" />（官方文档推荐，但部分环境会当纯文本） | `"legacy"` |
 | 发送·含 @ 强制 markdown | `AtForceMarkdown` | 开：正文里出现 @ 标记就自动按 markdown 发（纯文本里 @ 只会显示成字符），默认开 | `true` |
+| 发送·校验图片转存 | `MarkdownVerifyImageResource` | 开：markdown 里的图片转存失败时整条消息报错、不发送；关（默认）：转存失败也照发，只是图不显示 | `false` |
 | 发送·引用与 markdown 冲突 | `MediaConflictPrefer` | markdown = 优先 markdown，自动丢掉引用（默认）；reference = 优先引用，非必须场景退回纯文本 | `"markdown"` |
 | 发送·动图处理 | `AnimatedImageMode` | auto = 原图 → APNG → 静态 PNG → 文件（默认）；static = 跳过原图直接转档；file = 原图按文件发 | `"auto"` |
 | 收信·双副本宽限(秒) | `DoubleCopyGraceSeconds` | 全量群消息与 @ 副本同时到达时，全量副本等这么多秒再处理，发现 @ 副本已到就丢弃，默认 0（不等待） | `—` |
