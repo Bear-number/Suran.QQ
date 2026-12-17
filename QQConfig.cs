@@ -76,13 +76,13 @@ public class QQConfig
     public bool InjectInboundMessages { get; set; } = true;
 
     [DisplayName("群消息·全量注入策略")]
-    [Description("仅 @ 时注入（默认）：没 @ 机器人的群消息只记可回复的 msg_id、不进会话；全部注入：每条群消息都进会话（容易刷屏）；群监听：唤醒词/概率激活，消息先缓存、按间隔成批推送，回复后或长时间没动静自动关闭")]
+    [Description("仅 @ 时注入（默认）：没 @ 机器人或 @全体成员的群消息只记可回复的 msg_id、不进会话；全部注入：每条群消息都进会话（容易刷屏）；群监听：唤醒词/概率激活，消息先缓存、按间隔成批推送，回复后或长时间没动静自动关闭")]
     public string GroupMessageMode { get; set; } = "at";
 
     // ── 官方通道：群监听 / 缓存与防抖 / 自动关闭（对应 QChat 的三个功能）──
 
     [DisplayName("群监听·唤醒词")]
-    [Description("原始群消息里出现这些词就激活该群的监听，逗号分隔；@ 机器人同样会激活。群监听模式下生效")]
+    [Description("原始群消息里出现这些词就激活该群的监听，逗号分隔；@ 机器人或 @全体成员同样会激活。群监听模式下生效")]
     public string GroupWakeWords { get; set; } = "";
 
     [DisplayName("群监听·忽略群")]

@@ -171,7 +171,7 @@ public partial class QQModule
         string.IsNullOrWhiteSpace(Configuration.PrivateChatPrompt) ? "" : "\n" + Configuration.PrivateChatPrompt.Trim();
 
     /// <summary>官方群消息入口：按配置决定立刻注入、丢弃，还是进缓存。</summary>
-    void OfficialGroupInbound(string eventName, string groupId, string head, string line, bool mentioned, string rawBody)
+    void OfficialGroupInbound(string eventName, string groupId, string head, string line, bool mentioned, bool atAll, string rawBody)
     {
         if (SplitList(Configuration.GroupIgnoredGroups).Contains(groupId, StringComparer.OrdinalIgnoreCase))
         {
@@ -180,7 +180,7 @@ public partial class QQModule
         }
 
         bool atEvent = eventName == "GROUP_AT_MESSAGE_CREATE";
-        bool awakened = atEvent || mentioned
+        bool awakened = atEvent || mentioned || atAll
                        || SplitList(Configuration.GroupWakeWords).Any(word =>
                            word.Length > 0 && rawBody.Contains(word, StringComparison.OrdinalIgnoreCase));
 

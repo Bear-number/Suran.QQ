@@ -171,7 +171,7 @@ internal sealed class QQConfigFields
                 + "关：只保留发送面，纯当外发通道。");
 
             LabeledSelect(b, ref i, cfg.GroupMessageMode, v => cfg.GroupMessageMode = v, GroupModeOptions);
-            Hint(b, ref i, "手机 QQ 里开了「获取群内全部消息」后：选「仅 @」时，没 @ 机器人的闲聊只记可回复的 msg_id、"
+            Hint(b, ref i, "手机 QQ 里开了「获取群内全部消息」后：选「仅 @」时，没 @ 机器人或 @全体成员的闲聊只记可回复的 msg_id、"
                 + "不进上下文（之后仍能被动回复）；选「全部」则每条群消息都进会话，容易刷屏。");
 
             TextArea(b, ref i, "群聊附加提示词", cfg.GroupChatPrompt,
@@ -321,11 +321,11 @@ internal sealed class QQConfigFields
         Panel(b, ref i, "群监听（官方通道）", () =>
         {
             Hint(b, ref i, "每个群的实时状态与监听开关在工作台「状态」页签里；这里只配监听规则。"
-                + "「群消息·全量注入策略」选「群监听」时生效：唤醒词 / @ / 概率任一命中就开始听这个群，"
+                + "「群消息·全量注入策略」选「群监听」时生效：唤醒词 / @（含 @全体成员）/ 概率任一命中就开始听这个群，"
                 + "消息先缓存、按间隔成批推送；回复后或长时间没动静自动关闭。");
 
             Input(b, ref i, "唤醒词（逗号分隔）", cfg.GroupWakeWords, v => cfg.GroupWakeWords = v, "例如：机器人,在吗,小苏");
-            Hint(b, ref i, "原始群消息里出现这些词就激活监听；@ 机器人同样会激活。留空 = 只靠 @ 和概率。");
+            Hint(b, ref i, "原始群消息里出现这些词就激活监听；@ 机器人或 @全体成员同样会激活。留空 = 只靠 @ 和概率。");
 
             Input(b, ref i, "忽略群（逗号分隔）", cfg.GroupIgnoredGroups, v => cfg.GroupIgnoredGroups = v,
                 "填 group_openid，多个用逗号分隔");

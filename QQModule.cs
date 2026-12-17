@@ -662,6 +662,8 @@ public partial class QQModule(
         }
         // 按钮点击带着追踪前缀：认领之后把前缀剥掉，模型看到的是干净的 data
         body = StripButtonToken(body);
+        // 官方事件里 @全体成员 是 <@all>，解析成可读文本前先记下来给群监听判断
+        bool atAll = body.Contains("<@all>", StringComparison.OrdinalIgnoreCase);
         // <@openid> / <qqbot-at-user id="…"> 统一解析成「@昵称(openid)」，模型才认得出在叫谁
         body = ResolveAtMarkup(body);
         // <faceType=1,faceId="76",ext="…"> 是 QQ 表情的原始标记，转成 [表情:赞]
@@ -724,7 +726,7 @@ public partial class QQModule(
                     return;
                 }
             }
-            OfficialGroupInbound(eventName, targetId, head, line, mentioned, body);
+            OfficialGroupInbound(eventName, targetId, head, line, mentioned, atAll, body);
         }
         else
         {
@@ -876,6 +878,10 @@ public partial class QQModule(
 
     string AtDisplay(string openid)
     {
+        if (openid.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            return "@全体成员";
+        }
         string name = identities == null ? "" : identities.DisplayName(openid);
         if (name.Length == 0 || name == "昵称未知")
         {
