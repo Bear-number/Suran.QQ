@@ -24,8 +24,8 @@ static class QQDocBook
         "QQFindPerson", "QQIdentityShow", "QQBindIdentity", "QQUserInfo", "QQGenerateShareLink",
         // markdown 图片素材
         "QQMarkdownImages", "QQUploadMarkdownImage", "QQDeleteMarkdownImage",
-        // 查群
-        "QQGroupInfo", "QQGroupAnnounces", "QQGroupMembers", "QQGroupMemberInfo", "QQGroupBotState"
+        // 查群与最近消息
+        "QQGroupInfo", "QQGroupAnnounces", "QQGroupMembers", "QQGroupMemberInfo", "QQGroupBotState", "QQRecentMessages"
     };
 
     public static bool IsCore(string name) => core.Contains(name);

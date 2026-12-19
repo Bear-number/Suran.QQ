@@ -123,6 +123,7 @@ public partial class QQModule(
         - 先给对方「正在输入」→ `<QQTypingNotify>`，它也占被动回复额度（默认最多 3 帧，别连发）
         - 连不上、收不到事件、主动发被拒 → 先跑 `<QQEnv/>` 自检；问「这机器人能不能主动推」用 `<QQGroupBotState>`
         - 手里只有 openid 想查昵称/头像 → `<QQUserInfo>`；想读群公告或入群须知 → `<QQGroupAnnounces>`
+        - 想看某个群或私聊最近收到的消息（带真实 msg_id）→ `<QQRecentMessages targetId="..." targetType="group|private"/>`
         - 格式：纯文本最稳；要按钮或 markdown 才切，带上按钮或 markdown 就会丢掉引用
         - 群聊里点指令按钮只会把 @机器人 data 填进输入框，要用户自己按发送；这时先用 `<QQSendText>` 说明一句
 
@@ -726,10 +727,13 @@ public partial class QQModule(
                     return;
                 }
             }
+            RememberReceivedMessage(isGroup, targetId, senderId, display, messageId, body + quoted + attachmentText);
             OfficialGroupInbound(eventName, targetId, head, line, mentioned, atAll, body);
         }
         else
         {
+            RememberReceivedMessage(isGroup, targetId, senderId, display, messageId, body + quoted + attachmentText);
+            LogLive("收", false, targetId, display, line);
             ScheduleTypingNotice(senderId, messageId);
             OfficialPrivateInbound(head, line);
         }
@@ -1344,6 +1348,7 @@ public partial class QQModule(
             DetailLog(operation + " 被动窗口失效（" + ex.Code.ToString(CultureInfo.InvariantCulture) + "），已改走主动消息");
             result = await RequireRest().PostAsync(url, payload, DestroyCancellationToken);
             RememberBotMessage(isGroup, targetId, result);
+            LogOutbound(isGroup, targetId, payload);
             OfficialAfterReply(isGroup, targetId.Trim());
             return result;
         }
@@ -1353,6 +1358,7 @@ public partial class QQModule(
         }
         RememberBotMessage(isGroup, targetId, result);
         DetailLog(operation + " 成功：" + QQJson.Text(result, "id"));
+        LogOutbound(isGroup, targetId, payload);
         OfficialAfterReply(isGroup, targetId.Trim());
         return result;
     }
@@ -1896,6 +1902,11 @@ public partial class QQModule(
             payload["event_id"] = eventId.Trim();
         }
         JsonElement result = await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/stream_messages", payload, DestroyCancellationToken);
+        if (inputState == 10)
+        {
+            string name = identities == null ? "" : identities.DisplayName(user);
+            LogLive("发", false, user, name, text);
+        }
         Receipt("流式分片 " + index.ToString(CultureInfo.InvariantCulture) + " 已发出（input_state " + inputState.ToString(CultureInfo.InvariantCulture) + "）"
             + "\nstream_msg_id=" + QQJson.Text(result, "id")
             + "，剩余长度 " + QQJson.Integer(result, "remain_msg_len").ToString(CultureInfo.InvariantCulture)

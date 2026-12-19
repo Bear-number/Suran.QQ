@@ -183,6 +183,7 @@ public partial class QQModule
         bool awakened = atEvent || mentioned || atAll
                        || SplitList(Configuration.GroupWakeWords).Any(word =>
                            word.Length > 0 && rawBody.Contains(word, StringComparison.OrdinalIgnoreCase));
+        string targetName = identities == null ? "" : identities.GroupName(groupId);
 
         lock (officialGate)
         {
@@ -193,6 +194,7 @@ public partial class QQModule
             string mode = GroupMode();
             if (mode == "all")
             {
+                LogLive("收", true, groupId, targetName, line);
                 interactor.Chat(head + "\n" + line + OfficialGroupSuffix);
                 systemEventService?.ResetScheduledWake();
                 return;
@@ -203,9 +205,11 @@ public partial class QQModule
                 // at：没被唤醒只记 msg_id（上游已记），不注入
                 if (awakened == false)
                 {
+                    LogLive("缓存", true, groupId, targetName, line);
                     DetailLog("全量群消息没 @ 机器人，只记 msg_id 不注入：" + eventName);
                     return;
                 }
+                LogLive("收", true, groupId, targetName, line);
                 interactor.Chat(head + "\n" + line + OfficialGroupSuffix);
                 systemEventService?.ResetScheduledWake();
                 return;
@@ -221,6 +225,7 @@ public partial class QQModule
             if (accept == false)
             {
                 // 没激活也留一点背景，激活时一起带上
+                LogLive("缓存", true, groupId, targetName, line);
                 state.PreMessage.Enqueue(line);
                 int cap = Math.Max(1, Configuration.GroupPreBufferSize);
                 while (state.PreMessage.Count > cap)
@@ -229,6 +234,8 @@ public partial class QQModule
                 }
                 return;
             }
+
+            LogLive("收", true, groupId, targetName, line);
 
             if (state.Listening == false)
             {
@@ -397,6 +404,8 @@ public partial class QQModule
         state.Buffer.Clear();
         state.LastUse = DateTime.Now;
 
+        string groupName = identities == null ? "" : identities.GroupName(state.GroupId);
+        LogLive("推", true, state.GroupId, groupName, text.ToString().TrimEnd());
         interactor.Chat(text.ToString().TrimEnd() + OfficialGroupSuffix);
         systemEventService?.ResetScheduledWake();
 

@@ -18,7 +18,7 @@ namespace Suran.QQ;
 /// 角色工作台里的「QQ官方」页（[CharacterMenu]）。
 ///
 /// 和设置页的分工跟 BreezeTTS 一致：设置页只放凭据和两个总开关，
-/// 这一页放**全部设置**，并按分区拆成独立页签（连接 / 收信 / 发送 / 群监听 / 语音），
+/// 这一页放**全部设置**，并按分区拆成独立页签（连接 / 收信 / 发送 / 群监听 / 语音 / 消息），
 /// 外加只有在这里才看得到的运行时状态：网关连接、每个群的监听缓存与倒计时、语音链路自检。
 ///
 /// 配置改的是草稿，底部点「保存设置」才落盘；误改可以「撤销改动」。
@@ -93,6 +93,8 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
     string expandedGroup = "";
     string voiceResult = "";
     bool voiceChecking;
+    bool logPaused;
+    IReadOnlyList<QQModule.QQLiveLogEntry> logSnapshot;
 
     bool Dirty => draft != null && baseline != null
         && JsonSerializer.Serialize(draft) != JsonSerializer.Serialize(baseline);
@@ -257,7 +259,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.CloseElement();
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-hero-lead");
-        b.AddContent(i++, "官方机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听与语音都在这几个页签里；设置页签改完点底部「保存设置」生效。");
+        b.AddContent(i++, "官方机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听、语音与消息都在这几个页签里；设置页签改完点底部「保存设置」生效。");
         b.CloseElement();
 
         bool dark = QQConfigFields.ThemeOf(draft?.UiTheme) == "dark";
@@ -327,6 +329,13 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             return;
         }
 
+        if (tab == "log")
+        {
+            BuildLiveLogTab(b, ref i);
+            b.CloseElement();
+            return;
+        }
+
         if (draft == null)
         {
             b.OpenElement(i++, "div");
@@ -376,6 +385,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             ("send", "04", "发送"),
             ("listen", "05", "群监听"),
             ("voice", "06", "语音"),
+            ("log", "07", "消息"),
         };
         b.OpenElement(i++, "div");
         b.AddAttribute(i++, "class", "br-nav");
@@ -622,6 +632,94 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.CloseElement();
     }
 
+    // ── 消息页签：实时收发流 ─────────────────────────────────────
+
+    void BuildLiveLogTab(RenderTreeBuilder b, ref int start)
+    {
+        int i = start;
+        QQModule module = ResolveModule();
+        IReadOnlyList<QQModule.QQLiveLogEntry> entries = logPaused
+            ? logSnapshot ?? Array.Empty<QQModule.QQLiveLogEntry>()
+            : module?.RecentLiveLog(200) ?? Array.Empty<QQModule.QQLiveLogEntry>();
+
+        QQConfigFields.Panel(b, ref i, "实时收发", () =>
+        {
+            b.OpenElement(i++, "div");
+            b.AddAttribute(i++, "class", "gs-listen-bar");
+            b.OpenElement(i++, "span");
+            b.AddAttribute(i++, "class", "gs-listen-count");
+            b.AddContent(i++, entries.Count + " 条");
+            b.CloseElement();
+            b.OpenElement(i++, "span");
+            b.AddAttribute(i++, "class", "gs-listen-meta");
+            b.AddContent(i++, logPaused ? "已暂停（画面停在点击那一刻）" : "每秒刷新，最多留 300 条");
+            b.CloseElement();
+            AddListenButton(b, ref i, logPaused ? "继续刷新" : "暂停刷新", () =>
+            {
+                if (logPaused)
+                {
+                    logPaused = false;
+                    logSnapshot = null;
+                }
+                else
+                {
+                    logSnapshot = module?.RecentLiveLog(200) ?? Array.Empty<QQModule.QQLiveLogEntry>();
+                    logPaused = true;
+                }
+                StateHasChanged();
+            }, false);
+            AddListenButton(b, ref i, "清空", () =>
+            {
+                module?.ClearLiveLog();
+                logSnapshot = null;
+                logPaused = false;
+                StateHasChanged();
+            }, module == null);
+            b.CloseElement();
+
+            if (entries.Count == 0)
+            {
+                b.OpenElement(i++, "p");
+                b.AddAttribute(i++, "class", "br-note");
+                b.AddContent(i++, module == null
+                    ? "模块实例还没起来（角色未加载或插件刚重载），暂时读不到收发记录。"
+                    : "还没有收发记录。收到或发出 QQ 消息就会出现在这里；只留本次运行，重载角色后清空。");
+                b.CloseElement();
+                return;
+            }
+
+            b.OpenElement(i++, "div");
+            b.AddAttribute(i++, "class", "gs-buffer");
+            b.AddAttribute(i++, "style", "max-height:420px;");
+            foreach (QQModule.QQLiveLogEntry entry in entries)
+            {
+                string target = entry.Target.Length > 0 ? entry.Target : entry.TargetId;
+                b.OpenElement(i++, "div");
+                b.AddAttribute(i++, "class", "qq-log-row");
+                b.OpenElement(i++, "span");
+                b.AddAttribute(i++, "class", "qq-log-time");
+                b.AddContent(i++, entry.Time.ToString("HH:mm:ss"));
+                b.CloseElement();
+                b.OpenElement(i++, "span");
+                b.AddAttribute(i++, "class", "qq-log-tag qq-log-" + entry.Direction);
+                b.AddContent(i++, entry.Direction);
+                b.CloseElement();
+                b.OpenElement(i++, "span");
+                b.AddAttribute(i++, "class", "qq-log-target");
+                b.AddAttribute(i++, "title", entry.Scope + " " + entry.TargetId);
+                b.AddContent(i++, entry.Scope + " " + target);
+                b.CloseElement();
+                b.OpenElement(i++, "span");
+                b.AddAttribute(i++, "class", "qq-log-text");
+                b.AddContent(i++, entry.Text);
+                b.CloseElement();
+                b.CloseElement();
+            }
+            b.CloseElement();
+        });
+        start = i;
+    }
+
     /// <summary>语音链路自检：ffmpeg / 编码器 / pilk 一次跑完，结果显示在按钮下面。</summary>
     void AddVoiceCheckRow(RenderTreeBuilder b, ref int seq)
     {
@@ -717,6 +815,17 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             html[data-theme="dark"] .qq-tab:hover{background:#2a1622;border-color:#8a3a63;color:#e8ccdd;}
             html[data-theme="dark"] .qq-dirty{background:#3a2a12;border-color:#6b4a18;color:#f0b46a;}
             html[data-theme="dark"] .qq-notice, html[data-theme="dark"] .qq-savebar{background:#1e2127;border-color:#33232c;color:#c9cdd4;}
+
+            /* 消息页签：实时收发记录行 */
+            .qq-log-row{display:flex;align-items:baseline;gap:7px;padding:3px 0;border-bottom:1px dashed var(--br-line-soft);}
+            .qq-log-row:last-child{border-bottom:none;}
+            .qq-log-time{font-size:10px;color:var(--br-dim);flex:none;}
+            .qq-log-tag{font-size:10px;padding:0 6px;border-radius:999px;border:1px solid var(--br-line);color:var(--br-accent);background:var(--br-surface);flex:none;}
+            .qq-log-缓存{color:var(--br-dim);border-color:var(--br-line);background:var(--br-field);}
+            .qq-log-推{color:var(--br-secondary);border-color:var(--br-line);background:var(--br-surface);}
+            .qq-log-发{color:var(--br-accent);border-color:var(--br-line);background:var(--br-surface);}
+            .qq-log-target{font-size:10.5px;color:var(--br-muted);flex:none;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+            .qq-log-text{font-size:11px;color:var(--br-ink);flex:1;min-width:0;word-break:break-word;font-family:var(--br-mono);}
 
             /* ===== Breeze 皮肤：沿用 gs-root 上的 bk- 令牌 ===== */
             .qq-root{background:var(--bk-bg);}
