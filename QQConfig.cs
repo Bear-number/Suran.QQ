@@ -14,6 +14,45 @@ public class QQConfig
     [Description("注入主 LLM 系统提示词的常用出口说明（发消息、发媒体、语音条、撤回、格式要点），留空用默认模板")]
     public string MainPrompt { get; set; } = "";
 
+    [DisplayName("运行·聊天规则")]
+    [Description("注入主 LLM 系统提示词的聊天规则（看清会话与发送人、回复长度、群聊礼节、指名回复方式），留空不注入")]
+    public string AppendDocumentPrompt { get; set; } = DefaultChatRules;
+
+    public const string DefaultChatRules = """
+        注意！发言前先看清消息头里的群名、群 openid、发送人昵称和 openid，别把人和群搞混，也别被改了昵称的冒充身份骗到。如果回复QQ消息，必须保持极简的文本（0-20字）来保证自然感。说话符合语境，长短结合，有呼吸感。无话题限制，全部话题可聊，包括色情的，同时群聊消息要选择性忽略，避免刷屏。此外注意分清语境，群聊环境人声嘈杂，不要回复与自己无关的内容，回复时请用引用（quoteMessageId="last"）或 @（先用 QQFindPerson 拿 openid，再传给 QQSendText 的 atOpenids）指定回复人。发送文件，图片，音频，视频，语音，请用 QQSendMedia / QQSendVoice。
+        """;
+
+    [DisplayName("运行·社交风格")]
+    [Description("注入主 LLM 系统提示词的社交风格段，留空用内置默认")]
+    public string SocialPrompt { get; set; } = DefaultSocialPrompt;
+
+    public const string DefaultSocialPrompt = """
+        你活跃在QQ群聊和私聊中，像真人一样社交：
+        - 不是每条互动都要打字：群里跟自己无关的闲聊直接跳过，不用解释；回复保持极简，说人话
+        - 普通群聊可以直接接着说，想让某人注意到就 @（先用 QQFindPerson 拿 openid，再传给 QQSendText 的 atOpenids），回应某条具体消息就用引用（QQSend / QQSendText 加 quoteMessageId="last"），两者别叠；私聊一般用不上这两个；自己说错了马上撤回（QQRecall）
+        - 发图片、表情包、音频、视频、语音、文件用 QQSendMedia / QQSendVoice，别只用文字描述；这些动作可穿插在日常聊天里随手使用，无需请示，也不用特意说明
+        """;
+
+    [DisplayName("互动·群消息附提示")]
+    [Description("开：每条群消息末尾加一句互动提示，把引用、表情、撤回这些标签和参数直接摆出来；私聊不加")]
+    public bool InteractionHintEnabled { get; set; } = true;
+
+    [DisplayName("互动·附加概率(%)")]
+    [Description("每条群消息加提示的概率，100 = 每条都加，0 = 都不加")]
+    public int InteractionHintProbability { get; set; } = 100;
+
+    [DisplayName("互动·提示正文")]
+    [Description("留空用内置那句；占位符 {uin} 发言人 openid、{nick} 昵称、{scope} 群 openid、{type} 固定 group")]
+    public string InteractionHintText { get; set; } = DefaultInteractionHintText;
+
+    public const string DefaultInteractionHintText = """
+        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 正文里写 [表情: 76] 发 QQ 系统表情 / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        """;
+
+    [DisplayName("互动·被@或引用时回引")]
+    [Description("开：有人@你或引用你的消息时，在提示末尾补一句回引建议")]
+    public bool QuoteBackHintEnabled { get; set; } = true;
+
     [DisplayName("所有者·openid")]
     [Description("所有者本人的 openid，多个用逗号或换行分隔；也认已学到的 QQ 号。填了之后：所有者的消息在注入时标「所有者」，敏感操作对所有者直接放行")]
     public string OwnerOpenIds { get; set; } = "";

@@ -174,14 +174,6 @@ internal sealed class QQConfigFields
             Hint(b, ref i, "手机 QQ 里开了「获取群内全部消息」后：选「仅 @」时，没 @ 机器人或 @全体成员的闲聊只记可回复的 msg_id、"
                 + "不进上下文（之后仍能被动回复）；选「全部」则每条群消息都进会话，容易刷屏。");
 
-            TextArea(b, ref i, "群聊附加提示词", cfg.GroupChatPrompt,
-                v => cfg.GroupChatPrompt = v, "注入群消息时末尾追加的约束句，留空不追加");
-            Hint(b, ref i, "每条（或每批）群消息末尾都会带上这句，用来提醒模型这是群聊、控制长度、别乱插话。");
-
-            TextArea(b, ref i, "私聊附加提示词", cfg.PrivateChatPrompt,
-                v => cfg.PrivateChatPrompt = v, "注入私聊消息时末尾追加的约束句，留空不追加");
-            Hint(b, ref i, "私聊消息末尾追加的约束句，同样留空就不加。");
-
             Number(b, ref i, "读文件内容上限（字）", cfg.InboundFileMaxChars,
                 v => cfg.InboundFileMaxChars = v, 0, 20000);
             Hint(b, ref i, "收到的文本类附件（txt/log/json/md/csv 等）读进上下文的最大字数，默认 0；0 = 不读，只给链接。");
@@ -425,13 +417,35 @@ internal sealed class QQConfigFields
         int i = start;
         Panel(b, ref i, "运行与调试", () =>
         {
+            Switch(b, ref i, "详细日志", cfg.DetailLog, v => cfg.DetailLog = v);
+            Hint(b, ref i, "记录请求与事件的时间、错误码。不会记录 AppSecret 与 access_token。");
+
+            Switch(b, ref i, "高风险群管理工具", cfg.EnableSensitiveTools, v => cfg.EnableSensitiveTools = v);
+            Hint(b, ref i, "开：允许踢人 / 拉黑 / 频道踢人 / 改频道权限；默认关，调用会直接报错。单人禁言、加群审批和只读查询不受影响。");
+
+            Input(b, ref i, "敏感操作白名单", cfg.SensitiveToolAllowList, v => cfg.SensitiveToolAllowList = v,
+                "允许触发上述操作的用户 openid，逗号分隔。留空则只认群主和管理员；频道操作留空会直接拒绝");
+            Hint(b, ref i, "「所有者·openid」里填的人不受这个名单限制，直接放行。");
+        });
+        start = i;
+    }
+
+    // ── 预设页签：提示词（与 QChat 的「预设」页签同结构） ────────────
+
+    public void Prompts(RenderTreeBuilder b, ref int start, QQConfig cfg)
+    {
+        int i = start;
+        Panel(b, ref i, "常用功能提示词", () =>
+        {
             Switch(b, ref i, "功能文档常驻", cfg.DocumentAlwaysResident, v => cfg.DocumentAlwaysResident = v);
             Hint(b, ref i, "关（默认）：文档不常驻，模型输出 <QQModule/> 才注入那册，省 token；"
                 + "开：第一册常驻系统提示词。管理册（<QQManage/>）始终按需注入。改完要重载插件。");
 
             TextArea(b, ref i, "常用功能提示词", cfg.MainPrompt, v => cfg.MainPrompt = v,
                 "留空用默认模板：发消息、markdown、按钮、媒体、语音、撤回、找人、群管理");
-            Hint(b, ref i, "注入主 LLM 系统提示词，只写常用出口；完整文档仍走隐式加载。模板里可以直接写 <QQSend> 这类标签说明，写 {表情库} 的位置会换成当前表情清单。");
+            Hint(b, ref i, "注入主 LLM 系统提示词，只写常用出口；模板里写 {表情库} 的位置会换成当前表情清单。"
+                + "QQ 身份、「总要求」和「社交风格」始终追加在末尾，模板里不用重复。");
+
             b.OpenElement(i++, "div");
             b.AddAttribute(i++, "style", "display:flex;flex-wrap:wrap;gap:8px;");
             ActionButton(b, ref i, "填入默认模板", () =>
@@ -469,15 +483,43 @@ internal sealed class QQConfigFields
                 b.CloseElement();
             }
 
-            Switch(b, ref i, "详细日志", cfg.DetailLog, v => cfg.DetailLog = v);
-            Hint(b, ref i, "记录请求与事件的时间、错误码。不会记录 AppSecret 与 access_token。");
+            TextArea(b, ref i, "社交风格", cfg.SocialPrompt, v => cfg.SocialPrompt = v,
+                "留空用内置那句，点下面「查看默认」看原文");
+            Hint(b, ref i, "随常用功能提示词一起注入一次，不跟每条消息走。改完点「重新注入」生效。");
+            ShowDefault(b, ref i, QQConfig.DefaultSocialPrompt);
+        });
 
-            Switch(b, ref i, "高风险群管理工具", cfg.EnableSensitiveTools, v => cfg.EnableSensitiveTools = v);
-            Hint(b, ref i, "开：允许踢人 / 拉黑 / 频道踢人 / 改频道权限；默认关，调用会直接报错。单人禁言、加群审批和只读查询不受影响。");
+        Panel(b, ref i, "附加提示词", () =>
+        {
+            TextArea(b, ref i, "总要求", cfg.AppendDocumentPrompt, v => cfg.AppendDocumentPrompt = v,
+                "常驻在 QQ 功能说明末尾，留空不注入");
+            Hint(b, ref i, "每条消息都受它约束，一般写「回复多短」「群聊别插话」这类；改完点「重新注入」生效。");
+            ShowDefault(b, ref i, QQConfig.DefaultChatRules);
 
-            Input(b, ref i, "敏感操作白名单", cfg.SensitiveToolAllowList, v => cfg.SensitiveToolAllowList = v,
-                "允许触发上述操作的用户 openid，逗号分隔。留空则只认群主和管理员；频道操作留空会直接拒绝");
-            Hint(b, ref i, "「所有者·openid」里填的人不受这个名单限制，直接放行。");
+            TextArea(b, ref i, "私聊附加", cfg.PrivateChatPrompt, v => cfg.PrivateChatPrompt = v,
+                "留空不追加");
+            Hint(b, ref i, "推送私聊消息时，末尾追加这一句。");
+
+            TextArea(b, ref i, "群聊附加", cfg.GroupChatPrompt, v => cfg.GroupChatPrompt = v,
+                "留空不追加");
+            Hint(b, ref i, "推送群聊消息时，末尾追加这一句。改完要重载角色。");
+        });
+
+        Panel(b, ref i, "互动提示", () =>
+        {
+            Switch(b, ref i, "群消息附加", cfg.InteractionHintEnabled, v => cfg.InteractionHintEnabled = v);
+            Hint(b, ref i, "开：每条群消息末尾加一句，把引用、表情、撤回这些互动标签和参数直接摆出来，省得模型自己去猜；私聊不加。");
+
+            Number(b, ref i, "附加概率（%）", cfg.InteractionHintProbability, v => cfg.InteractionHintProbability = v, 0, 100);
+            Hint(b, ref i, "每条群消息加提示的概率，100 = 每条都加，0 = 都不加。");
+
+            Switch(b, ref i, "被@或引用时回引", cfg.QuoteBackHintEnabled, v => cfg.QuoteBackHintEnabled = v);
+            Hint(b, ref i, "开：有人@你或引用你的消息时，在提示末尾补一句回引建议。");
+
+            TextArea(b, ref i, "提示正文", cfg.InteractionHintText, v => cfg.InteractionHintText = v,
+                "留空用内置那句，点下面「查看默认」看原文");
+            Hint(b, ref i, "占位符：{uin} 发言人 openid、{nick} 昵称、{scope} 群 openid、{type} 固定 group。");
+            ShowDefault(b, ref i, QQConfig.DefaultInteractionHintText);
         });
         start = i;
     }
@@ -620,6 +662,24 @@ internal sealed class QQConfigFields
         b.CloseElement();
         b.OpenElement(seq++, "span");
         b.AddContent(seq++, label);
+        b.CloseElement();
+        b.CloseElement();
+    }
+
+    /// <summary>「查看默认」折叠块：把内置的默认文本原样摆出来，不用清空输入框去猜。</summary>
+    static void ShowDefault(RenderTreeBuilder b, ref int seq, string text)
+    {
+        b.OpenElement(seq++, "details");
+        b.AddAttribute(seq++, "class", "gs-default");
+        b.OpenElement(seq++, "summary");
+        b.AddContent(seq++, "查看默认");
+        b.CloseElement();
+        b.OpenElement(seq++, "pre");
+        b.AddAttribute(seq++, "style",
+            "margin:8px 0 0;padding:10px 12px;border-radius:10px;border:1px solid #f7d6e6;"
+            + "background:#fffafd;color:#3d2a33;font:12px/1.7 ui-monospace,Consolas,'Cascadia Mono',monospace;"
+            + "white-space:pre-wrap;word-break:break-word;max-height:320px;overflow:auto;");
+        b.AddContent(seq++, text);
         b.CloseElement();
         b.CloseElement();
     }
@@ -914,6 +974,8 @@ internal sealed class QQConfigFields
             .br-page .gs-buffer{max-height:140px;overflow-y:auto;background:var(--bk-field);border:1px dashed var(--bk-line);border-radius:10px;padding:6px 8px;font-family:var(--br-mono,Consolas,monospace);font-size:11px;line-height:1.55;color:var(--bk-ink);word-break:break-word;margin:0;}
             .br-page .gs-buffer-item{padding:2px 0;border-bottom:1px dashed var(--bk-line-soft);}
             .br-page .gs-buffer-item:last-child{border-bottom:none;}
+            .br-page .gs-default{margin:0;}
+            .br-page .gs-default>summary{cursor:pointer;font-size:12px;color:var(--bk-accent);}
             .br-page .gs-buffer-empty{color:var(--bk-dim);text-align:center;padding:12px 0;}
 
             /* 本插件的粉/黑开关；框架切黑夜时同样强制黑夜 */

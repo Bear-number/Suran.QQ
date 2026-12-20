@@ -11,7 +11,7 @@ using Alife.Function.FunctionCaller;
 namespace Suran.QQ;
 
 /// <summary>
-/// 频道侧接口的专用封装：成员、身份组、子频道权限、API 权限、公告、精华/置顶、
+/// 频道侧接口的专用封装：成员、身份组、子频道权限、API 权限、精华/置顶、
 /// 日程、音频、论坛帖子、消息列表、表态。
 ///
 /// 文档索引（autogen）里没有这些老接口，但平台一直能用；这里按 botgo / botpy 的路径逐个包上，
@@ -262,44 +262,7 @@ public partial class QQModule
         PokeJson("已发送授权链接", json);
     }
 
-    // ── 公告 / 精华 / 置顶 ─────────────────────────────────────
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("给频道发公告。用 messageId 把已有消息转成公告（announcesType=0 普通，1 推荐）；"
-        + "也可以用 channelId+content 直接发一条新公告（content 为文本，extraJson 可补 image 等字段）。50 QPS")]
-    public async Task QQGuildAnnounce(string guildId, string messageId = "", int announcesType = 0,
-        string channelId = "", string content = "", string extraJson = "")
-    {
-        JsonObject payload = ParseBody(extraJson, "extraJson");
-        if (messageId.Trim().Length > 0)
-        {
-            payload["message_id"] = messageId.Trim();
-        }
-        else if (channelId.Trim().Length > 0 && content.Trim().Length > 0)
-        {
-            payload["channel_id"] = channelId.Trim();
-            payload["message"] = new JsonObject { ["content"] = content.Trim() };
-        }
-        else
-        {
-            throw new Exception("要么给 messageId，要么同时给 channelId + content");
-        }
-        payload["announces_type"] = announcesType;
-
-        string json = await InvokeAsync("POST",
-            "/guilds/" + Uri.EscapeDataString(Need(guildId, "guildId")) + "/announces", payload);
-        PokeJson("公告已发布", json);
-    }
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("删除频道公告（按公告的消息 id）。50 QPS")]
-    public async Task QQDeleteGuildAnnounce(string guildId, string messageId)
-    {
-        string json = await InvokeAsync("DELETE",
-            "/guilds/" + Uri.EscapeDataString(Need(guildId, "guildId"))
-            + "/announces/" + Uri.EscapeDataString(Need(messageId, "messageId")));
-        PokeJson("公告已删除", json);
-    }
+    // ── 精华 / 置顶（频道公告接口 POST/DELETE /guilds/{guild_id}/announces 已被官方下线，不再封装） ──
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("查子频道的精华/置顶消息列表。50 QPS")]

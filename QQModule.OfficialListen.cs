@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Suran.QQ;
 
@@ -170,6 +171,58 @@ public partial class QQModule
     string OfficialPrivateSuffix =>
         string.IsNullOrWhiteSpace(Configuration.PrivateChatPrompt) ? "" : "\n" + Configuration.PrivateChatPrompt.Trim();
 
+    static readonly Regex GroupHeadPattern = new(@"\[QQ官方群聊消息\(([^,\)]+)", RegexOptions.Compiled);
+    static readonly Regex GroupSpeakerPattern = new(@"\[([^\[\(]+)\(([^\)]+)\)\]:", RegexOptions.Compiled);
+
+    /// <summary>群消息进上下文前的附加：群聊约束句 + 按配置的互动提示。</summary>
+    string GroupInjectText(string message)
+    {
+        string text = message + OfficialGroupSuffix;
+        return AppendInteractionHint(text);
+    }
+
+    /// <summary>群消息末尾加一句互动提示（模板 / 概率可配），把可用的互动标签和参数直接摆出来；私聊不加。</summary>
+    string AppendInteractionHint(string message)
+    {
+        if (Configuration?.InteractionHintEnabled != true || GroupHeadPattern.IsMatch(message) == false)
+        {
+            return message;
+        }
+        int probability = Math.Clamp(Configuration.InteractionHintProbability, 0, 100);
+        if (probability < 100 && Random.Shared.Next(100) >= probability)
+        {
+            return message;
+        }
+
+        Match scope = GroupHeadPattern.Match(message);
+        string scopeId = scope.Groups[1].Value;
+        Match speaker = GroupSpeakerPattern.Matches(message).Cast<Match>().LastOrDefault();
+        string uin = speaker?.Groups[1].Value ?? scopeId;
+        string nick = speaker?.Groups[2].Value ?? "对方";
+        int ownerMark = nick.IndexOf("，所有者", StringComparison.Ordinal);
+        if (ownerMark >= 0)
+        {
+            nick = nick[..ownerMark];
+        }
+
+        string template = string.IsNullOrWhiteSpace(Configuration.InteractionHintText)
+            ? QQConfig.DefaultInteractionHintText
+            : Configuration.InteractionHintText;
+        StringBuilder hint = new(template
+            .Replace("{scope}", scopeId)
+            .Replace("{type}", "group")
+            .Replace("{uin}", uin)
+            .Replace("{nick}", nick)
+            .Trim());
+
+        if (Configuration.QuoteBackHintEnabled && botOpenId.Length > 0
+            && message.Contains("(" + botOpenId + ")", StringComparison.Ordinal))
+        {
+            hint.Append("（").Append(nick).Append("@了你或引用了你的消息，回应时可以用 <QQSend quoteMessageId=\"last\">要回的话</QQSend> 引用TA这条）");
+        }
+        return hint.Length == 0 ? message : message + "\n" + hint.ToString().Trim();
+    }
+
     /// <summary>官方群消息入口：按配置决定立刻注入、丢弃，还是进缓存。</summary>
     void OfficialGroupInbound(string eventName, string groupId, string head, string line, bool mentioned, bool atAll, string rawBody)
     {
@@ -195,7 +248,7 @@ public partial class QQModule
             if (mode == "all")
             {
                 LogLive("收", true, groupId, targetName, line);
-                interactor.Chat(head + "\n" + line + OfficialGroupSuffix);
+                interactor.Chat(GroupInjectText(head + "\n" + line));
                 systemEventService?.ResetScheduledWake();
                 return;
             }
@@ -210,7 +263,7 @@ public partial class QQModule
                     return;
                 }
                 LogLive("收", true, groupId, targetName, line);
-                interactor.Chat(head + "\n" + line + OfficialGroupSuffix);
+                interactor.Chat(GroupInjectText(head + "\n" + line));
                 systemEventService?.ResetScheduledWake();
                 return;
             }
@@ -406,7 +459,7 @@ public partial class QQModule
 
         string groupName = identities == null ? "" : identities.GroupName(state.GroupId);
         LogLive("推", true, state.GroupId, groupName, text.ToString().TrimEnd());
-        interactor.Chat(text.ToString().TrimEnd() + OfficialGroupSuffix);
+        interactor.Chat(GroupInjectText(text.ToString().TrimEnd()));
         systemEventService?.ResetScheduledWake();
 
         if (Configuration.GroupCloseAfterReply)

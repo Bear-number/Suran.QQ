@@ -18,7 +18,7 @@ namespace Suran.QQ;
 /// 角色工作台里的「QQ官方」页（[CharacterMenu]）。
 ///
 /// 和设置页的分工跟 BreezeTTS 一致：设置页只放凭据和两个总开关，
-/// 这一页放**全部设置**，并按分区拆成独立页签（连接 / 收信 / 发送 / 群监听 / 语音 / 消息），
+/// 这一页放**全部设置**，并按分区拆成独立页签（连接 / 收信 / 发送 / 群监听 / 语音 / 预设 / 消息），
 /// 外加只有在这里才看得到的运行时状态：网关连接、每个群的监听缓存与倒计时、语音链路自检。
 ///
 /// 配置改的是草稿，底部点「保存设置」才落盘；误改可以「撤销改动」。
@@ -259,7 +259,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.CloseElement();
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-hero-lead");
-        b.AddContent(i++, "官方机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听、语音与消息都在这几个页签里；设置页签改完点底部「保存设置」生效。");
+        b.AddContent(i++, "官方机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听、语音、预设与消息都在这几个页签里；设置页签改完点底部「保存设置」生效。");
         b.CloseElement();
 
         bool dark = QQConfigFields.ThemeOf(draft?.UiTheme) == "dark";
@@ -368,6 +368,9 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
                 case "voice":
                     fields.Voice(b, ref i, draft);
                     break;
+                case "preset":
+                    fields.Prompts(b, ref i, draft);
+                    break;
             }
         }
         SaveBar(b, ref i);
@@ -385,7 +388,8 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
             ("send", "04", "发送"),
             ("listen", "05", "群监听"),
             ("voice", "06", "语音"),
-            ("log", "07", "消息"),
+            ("preset", "07", "预设"),
+            ("log", "08", "消息"),
         };
         b.OpenElement(i++, "div");
         b.AddAttribute(i++, "class", "br-nav");

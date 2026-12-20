@@ -105,7 +105,7 @@ public partial class QQModule(
 
     /// <summary>常用功能提示词的默认模板：只写最常用的出口，完整档留在隐式文档里。</summary>
     public static readonly string DefaultMainPrompt = """
-        ## QQ 官方机器人（常用出口）
+        ## QQ官方聊天（常用出口）
 
         目标 ID 是 32 位十六进制 openid，不是 QQ 号也不是群号：群用 `group_openid`，私聊用 `user_openid`，来源消息首行会带。
 
@@ -120,6 +120,7 @@ public partial class QQModule(
         - 群里 @ 某人 → 先 `<QQFindPerson keyword="昵称"/>` 拿 openid，再 `<QQSendText atOpenids="..." />`；光写名字 @ 不到，编的 openid 会被拒。@ 会自动转 markdown，这时候引用发不出去
         - @全体成员 → `atOpenids="all"`；要求机器人是群管理员，且每个群每天只能发一次
         - 单聊里想把人叫回来 → `<QQSendText wakeup="true">`（互动召回，30 天内分 4 个周期各 1 条）
+        - 单聊想让用户点一下接着聊 → 给 `<QQSend>`/`<QQSendText>` 加 `suggestPrompts`（竖线分隔，最多 3 条、每条 ≤20 字）；流式最后一帧用 `<QQStreamText inputState="20" suggestPrompts="..."/>`
         - 群管理：禁言 `<QQGroupMuteMembers>`；入群审批 `<QQGroupJoinRequests>` 查、`<QQGroupApproveJoinRequest>` 批
         - 单聊要边说边显示 → `<QQStreamText>`：第一段不传 streamMsgId，之后每段带上一次返回的 id，最后 `inputState="10"` 收尾；普通回复别用它，还是 `<QQSend>`
         - 先给对方「正在输入」→ `<QQTypingNotify>`，它也占被动回复额度（默认最多 3 帧，别连发）
@@ -151,6 +152,7 @@ public partial class QQModule(
                 + "\n· 主动/另起一句 → QQSendText（同样支持 quoteMessageId=\"last\"）；要按钮 → QQSendButton，或给 QQSend/QQSendText 传 keyboardJson"
                 + "\n· 图片/视频/文件 → QQSendMedia（localPath 也可填表情库名：子文件夹名随机一张，根目录文件名即单个表情）；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
+                + "\n· 单聊想让用户点选下一句 → 给 QQSend/QQSendText 加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）；走流式就最后发 inputState=\"20\" 带上它"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
                 + "正文里写 [表情: 76]（或收信看到的 [表情: 76] 赞）会发成 QQ 系统表情。"
                 + "按钮/引用/markdown 三者互斥：带按钮就是 markdown，引用会被丢掉；要引用就别带按钮和 markdown。"
@@ -168,7 +170,7 @@ public partial class QQModule(
         XmlHandler manage = new(QQDocBook.ManageName)
         {
             Description = "管 QQ 群和频道时用：禁言、踢人、黑名单、入群审批策略、群成员维护、"
-                + "频道与子频道、角色权限、公告、日程、帖子、指令面板与快捷菜单、没封装的原始端点。",
+                + "频道与子频道、角色权限、日程、帖子、指令面板与快捷菜单、没封装的原始端点。",
             Explanation = "群用 group_openid，频道用 guild_id + channel_id，两者不是一回事。"
                 + "踢人、拉黑、频道踢人、改频道权限要先在配置里打开「高风险群管理」；单人禁言（可随时解除）、加群审批、只读查询不受限，"
                 + "敏感操作还认配置里的白名单（群主/管理员照常放行）。"
@@ -199,20 +201,27 @@ public partial class QQModule(
     /// <summary>设置页保存后手动重新注入一次（改了常用功能模板时提示词会过期）。</summary>
     public void RefreshPrompt() => InjectCommonPrompt();
 
-    /// <summary>把常用出口的简短用法注入主 LLM 系统提示词（配置里的模板优先，留空用内置默认）。</summary>
+    /// <summary>把常用出口、身份、聊天规则与社交风格注入主 LLM 系统提示词（模板留空用内置默认）。</summary>
     void InjectCommonPrompt()
     {
         try
         {
             string custom = (Configuration?.MainPrompt ?? "").Trim();
             string template = custom.Length > 0 ? custom : DefaultMainPrompt;
-            template = template.Replace("{表情库}", EmoteDocument());
-            string owner = OwnerPromptLine();
-            if (owner.Length > 0)
-            {
-                template += "\n\n" + owner;
-            }
-            interactor.Prompt(template);
+
+            StringBuilder text = new();
+            text.AppendLine(template.Replace("{表情库}", EmoteDocument()));
+            text.AppendLine();
+            text.AppendLine("### QQ 身份");
+            text.AppendLine(IdentityDocument());
+            text.AppendLine();
+            text.AppendLine("### 聊天规则");
+            text.AppendLine((Configuration?.AppendDocumentPrompt ?? "").Trim());
+            text.AppendLine();
+            text.AppendLine("### 社交风格");
+            string social = (Configuration?.SocialPrompt ?? "").Trim();
+            text.AppendLine(social.Length > 0 ? social : QQConfig.DefaultSocialPrompt);
+            interactor.Prompt(text.ToString().Trim());
         }
         catch (Exception ex)
         {
@@ -392,7 +401,7 @@ public partial class QQModule(
         {
             accessToken ??= new QQAccessToken(Configuration, DetailLog);
             rest ??= new QQRestClient(Configuration, accessToken, DetailLog);
-            gateway ??= new QQGatewayClient(Configuration, accessToken, HandleEventAsync, DetailLog);
+            gateway ??= new QQGatewayClient(Configuration, accessToken, (eventName, eventId, data) => HandleEventAsync(eventName, eventId, data), DetailLog);
         }
         error = "";
         return true;
@@ -442,7 +451,7 @@ public partial class QQModule(
     // 网关事件 → 会话注入
     // ============================================================
 
-    async Task HandleEventAsync(string eventName, JsonElement data)
+    async Task HandleEventAsync(string eventName, string eventId, JsonElement data)
     {
         if (IsDuplicate(eventName, data))
         {
@@ -468,8 +477,6 @@ public partial class QQModule(
             case "C2C_MSG_REJECT":
             case "GROUP_ADD_ROBOT":
             case "GROUP_DEL_ROBOT":
-            case "GROUP_MSG_RECEIVE":
-            case "GROUP_MSG_REJECT":
             case "GROUP_MEMBER_ADD":
             case "GROUP_MEMBER_REMOVE":
             case "GROUP_MEMBER_ROLE_CHANGE":
@@ -478,6 +485,7 @@ public partial class QQModule(
             case "GROUP_BOT_PERMISSION_CHANGE":
             case "GROUP_JOIN_REQUEST":
                 interactor.Poke(DescribeGroupEvent(eventName, data)
+                    + (eventId.Length > 0 ? "\nevent_id=" + eventId + "（可用 QQSendText 的 eventId 参数被动回复这条事件）" : "")
                     + (QQJson.Text(data, "verify_info").Length > 0 ? "\n验证信息：" + QQRestClient.Shorten(data.ToString()) : ""));
                 break;
             case "GUILD_CREATE":
@@ -1259,9 +1267,36 @@ public partial class QQModule(
             // C2C_MSG_RECEIVE / C2C_MSG_REJECT 这类单聊事件给的是 openid，没有 group_openid
             group = QQJson.Text(data, "openid");
         }
+        string detail = eventName switch
+        {
+            "GROUP_BOT_PROACTIVE_MSG_CHANGE" => "，主动消息 " + FlagText(data, "previous_allow_proactive_msg") + " → " + FlagText(data, "allow_proactive_msg"),
+            "GROUP_BOT_RECV_SCOPE_CHANGE" => "，接收范围 " + QQJson.Text(data, "previous_recv_msg_setting", "?") + " → " + QQJson.Text(data, "recv_msg_setting", "?"),
+            "GROUP_MEMBER_ROLE_CHANGE" => "，成员 " + QQJson.Text(data, "member_openid", "?") + " 角色 "
+                + QQJson.Text(data, "previous_member_role", "?") + " → " + QQJson.Text(data, "member_role", "?") + DescribeAdminPermissions(data),
+            "GROUP_BOT_PERMISSION_CHANGE" => "，权限变更：" + DescribePermissionChanges(data),
+            _ => ""
+        };
         return "[QQ官方群事件 " + eventName + "] 目标=" + (group.Length > 0 ? group : "-")
             + " 操作人=" + (actor.Length > 0 ? actor : "-")
-            + " 时间=" + QQJson.ReadTimestamp(data);
+            + " 时间=" + QQJson.ReadTimestamp(data) + detail;
+    }
+
+    static string FlagText(JsonElement data, string name) => QQJson.Has(data, name) ? (QQJson.Flag(data, name) ? "开" : "关") : "?";
+
+    static string DescribeAdminPermissions(JsonElement data)
+    {
+        List<string> items = QQJson.Array(data, "admin_permissions")
+            .Select(item => PermissionName(QQJson.Text(item, "permission")) + (QQJson.Flag(item, "group_authorized") ? "已授权" : "未授权"))
+            .ToList();
+        return items.Count > 0 ? "（管理员权限：" + string.Join("、", items) + "）" : "";
+    }
+
+    static string DescribePermissionChanges(JsonElement data)
+    {
+        List<string> items = QQJson.Array(data, "changes")
+            .Select(item => PermissionName(QQJson.Text(item, "permission")) + (QQJson.Flag(item, "enabled") ? "开" : "关"))
+            .ToList();
+        return items.Count > 0 ? string.Join("、", items) : "接口没给";
     }
 
     async Task HandleInteractionAsync(JsonElement data)
@@ -1444,9 +1479,10 @@ public partial class QQModule(
         + "要带按钮就加 keyboardJson：[{\"label\":\"选项A\",\"data\":\"a\"}] 这种简化写法即可，正文会自动转成 markdown + keyboard；"
         + "自定义按钮在部分机器人上不显示，那就改传开放平台申请到的按钮模版 keyboardId。"
         + "要引用着回复，quoteMessageId 填 \"last\"（引用本会话刚收到的那条）或真实 message id；"
-        + "带了按钮/markdown 时引用会被平台互斥规则丢掉，想引用就别带按钮")]
+        + "带了按钮/markdown 时引用会被平台互斥规则丢掉，想引用就别带按钮；"
+        + "单聊可加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）给用户点选下一句")]
     public async Task QQSend(XmlExecutorContext ctx, string targetId, string targetType = "group",
-        string keyboardJson = "", string quoteMessageId = "", string keyboardId = "")
+        string keyboardJson = "", string quoteMessageId = "", string keyboardId = "", string suggestPrompts = "")
     {
         if (ctx.CallMode != CallMode.Closing)
         {
@@ -1505,6 +1541,10 @@ public partial class QQModule(
             {
                 payload["message_reference"] = new JsonObject { ["message_id"] = quote };
             }
+        }
+        if (suggestPrompts.Trim().Length > 0)
+        {
+            payload["suggest_prompt"] = BuildSuggestPrompt(isGroup, suggestPrompts);
         }
         try
         {
@@ -1578,6 +1618,43 @@ public partial class QQModule(
         return false;
     }
 
+    /// <summary>自动建议（suggest_prompt）：单聊文本/markdown 专用，最多 3 条、每条 ≤20 个汉字，竖线或换行分隔</summary>
+    static JsonArray BuildSuggestPrompt(bool isGroup, string raw)
+    {
+        if (isGroup)
+        {
+            throw new Exception("自动建议（suggestPrompts）只支持单聊，群聊发不了");
+        }
+        List<string> items = new();
+        foreach (string part in (raw ?? "").Split(['|', '｜', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string item = part.Trim();
+            if (item.Length == 0)
+            {
+                continue;
+            }
+            if (item.Length > 20)
+            {
+                throw new Exception("自动建议每条最多 20 个字，这条超了：" + item);
+            }
+            items.Add(item);
+        }
+        if (items.Count == 0)
+        {
+            throw new Exception("自动建议不能为空（用竖线分隔，最多 3 条、每条 ≤20 字）");
+        }
+        if (items.Count > 3)
+        {
+            throw new Exception("自动建议最多 3 条，现在给了 " + items.Count.ToString(CultureInfo.InvariantCulture) + " 条");
+        }
+        JsonArray prompts = new();
+        foreach (string item in items)
+        {
+            prompts.Add(new JsonObject { ["text"] = item });
+        }
+        return prompts;
+    }
+
     /// <summary>markdown 对象：开了「校验图片转存」就带 force_verify_image_resource，图片转存失败时整条报错而不是静默丢图</summary>
     JsonObject MarkdownObject(string content)
     {
@@ -1595,11 +1672,12 @@ public partial class QQModule(
         + "只给 keyboardJson 不给 markdown 时，正文会自动按 markdown 发，不会报错；markdown 与引用同时给会自动丢掉引用。"
         + "自定义按钮不显示时改用开放平台申请到的按钮模版：传 keyboardId。"
         + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填真实 message id；"
-        + "eventId 用事件回调（FRIEND_ADD / GROUP_ADD_ROBOT / C2C_MSG_RECEIVE 等）的 id 做被动回复；"
+        + "eventId 用事件通知里给出的 event_id 做被动回复；"
         + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）；"
+        + "suggestPrompts 单聊可给自动建议（竖线分隔，最多 3 条、每条 ≤20 字）；"
         + "正文里写 [表情: 76] 会发成 QQ 系统表情")]
     public async Task QQSendText(string targetId, string text, string targetType = "group", string markdown = "", string keyboardJson = "",
-        string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false)
+        string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false, string suggestPrompts = "")
     {
         bool isGroup = IsGroupTarget(targetType, out string targetError);
         if (targetError.Length > 0)
@@ -1695,6 +1773,10 @@ public partial class QQModule(
             {
                 payload["msg_id"] = recent;
             }
+        }
+        if (suggestPrompts.Trim().Length > 0)
+        {
+            payload["suggest_prompt"] = BuildSuggestPrompt(isGroup, suggestPrompts);
         }
         JsonElement result = await SendMessageAsync(isGroup, targetId.Trim(), payload, "QQSendText");
         Receipt("[QQ官方机器人] 已发出" + (wantsMarkdown ? "（markdown" + (at.Count > 0 ? "，带 " + at.Count.ToString(CultureInfo.InvariantCulture) + " 个 @" : "") + "）" : "（纯文本）")
@@ -1920,10 +2002,16 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("单聊打字机效果（流式，C2C 专用，50 QPS）。第一段不传 streamMsgId，之后每段都要带上上一次返回的 id；"
-        + "inputState=1 生成中、10 结束；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖。"
+        + "inputState=1 生成中、10 结束、20 消息发送完成；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖。"
+        + "带自动建议（suggestPrompts，竖线分隔，最多 3 条、每条 ≤20 字）时收尾帧传 inputState=20、text 留空并带上它（不能发 10）；"
         + "msgId 留空就挂本会话最近收到的那条，填 last 也行；只有走互动事件回填时才用 eventId")]
-    public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "")
+    public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "", string suggestPrompts = "")
     {
+        bool wantsSuggest = suggestPrompts.Trim().Length > 0;
+        if (wantsSuggest && inputState != 20)
+        {
+            throw new Exception("带自动建议时收尾帧要传 inputState=20（平台规定带自动建议不能发 10）：正文分片照常 inputState=1，最后再发一帧 inputState=20、text 留空、带上 suggestPrompts");
+        }
         string user = Need(userOpenid, "userOpenid");
         text = ReplaceFaceShortcuts(text);
         // 流式也要挂在一条真实消息上；别的发送函数都会把 last/最近 换成真实 id、再兜底本会话最近一条，这里补齐
@@ -1941,7 +2029,7 @@ public partial class QQModule(
             ["content_type"] = "text",
             ["content_raw"] = text,
             ["input_mode"] = mode.Trim().Length > 0 ? mode.Trim().ToLowerInvariant() : "append",
-            ["input_state"] = inputState == 10 ? 10 : 1,
+            ["input_state"] = inputState is 10 or 20 ? inputState : 1,
             ["index"] = Math.Max(0, index)
         };
         if (streamMsgId.Trim().Length > 0)
@@ -1955,6 +2043,10 @@ public partial class QQModule(
         if (eventId.Trim().Length > 0)
         {
             payload["event_id"] = eventId.Trim();
+        }
+        if (wantsSuggest)
+        {
+            payload["suggest_prompt"] = BuildSuggestPrompt(false, suggestPrompts);
         }
         JsonElement result = await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/stream_messages", payload, DestroyCancellationToken);
         if (inputState == 10)

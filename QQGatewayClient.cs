@@ -23,7 +23,7 @@ namespace Suran.QQ;
 public class QQGatewayClient(
     QQConfig config,
     QQAccessToken accessToken,
-    Func<string, JsonElement, Task> handleEvent,
+    Func<string, string, JsonElement, Task> handleEvent,
     Action<string> logDetail)
 {
     static readonly int[] fatalCloseCodes = [4001, 4002, 4010, 4011, 4012, 4013, 4014];
@@ -325,7 +325,9 @@ public class QQGatewayClient(
             return;
         }
         logDetail?.Invoke("事件 " + eventName + "，" + SessionSummary);
-        await handleEvent(eventName, data);
+        // 事件最外层的 id 就是发送接口的 event_id（用于被动回复某些事件）
+        string eventId = QQJson.Text(frame, "id");
+        await handleEvent(eventName, eventId, data);
     }
 
     async Task IdentifyAsync(ClientWebSocket connection, CancellationToken destroyToken)

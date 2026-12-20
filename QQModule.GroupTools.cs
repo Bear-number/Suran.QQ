@@ -124,7 +124,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("查群基本信息（群名、简介、分类、标签、成员数）。30 QPM，白名单能力，没权限回 11253 会原样报出")]
+    [Description("查群基本信息（群名、简介、分类、标签、成员数、群主 openid）。30 QPM，白名单能力，没权限回 11253 会原样报出")]
     public async Task QQGroupInfo(string groupOpenid)
     {
         JsonElement info = await RequireRest().GetAsync(groupsPath + Uri.EscapeDataString(Need(groupOpenid, "groupOpenid")) + "/info", DestroyCancellationToken);
@@ -134,6 +134,8 @@ public partial class QQModule
             + "，分类 " + QQJson.Text(info, "group_class_text", "（无）")
             + "\n简介：" + QQJson.Text(info, "group_finger_memo", "（无）")
             + (tags.Count > 0 ? "\n标签：" + string.Join("、", tags) : "")
+            + (QQJson.Text(info, "owner_openid").Length > 0 ? "\n群主 openid：" + QQJson.Text(info, "owner_openid") : "")
+            + (QQJson.Text(info, "owner_union_openid").Length > 0 ? "\n群主统一标识：" + QQJson.Text(info, "owner_union_openid") : "")
             + (QQJson.Text(info, "union_group_openid").Length > 0 ? "\nunion_group_openid " + QQJson.Text(info, "union_group_openid") : ""));
     }
 
