@@ -1,6 +1,7 @@
 ﻿#nullable enable annotations
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -111,6 +112,7 @@ public partial class QQModule(
         - 回复当前这条 → `<QQSend>`：自动带上可回复的 msg_id，默认出口
         - 引用回复（带引用气泡）→ `<QQSend>` 或 `<QQSendText>` 上加 `quoteMessageId="last"`，引用本会话刚收到的那条；要指定具体某条就填平台给的 REFIDX 开头那个 id（不是消息 id）
         - 主动发文本 → `<QQSendText>`；图片/视频/文件 → `<QQSendMedia>`；语音条 → `<QQSendVoice>`（自动 TTS，不用自己找音频）
+        - 发表情包 → `<QQSendMedia localPath="表情库名" mediaType="image"/>`：传分类名随机挑一张，传单个表情名发那一张，名字见下面「表情库」
         - 发 markdown → `<QQSendText markdown="md 正文">`（text 填同一段即可，平台只取 markdown）：`# 标题`、`**加粗**`、`[文字](链接)`、`![说明](本地图片路径)` 都认，本地图片自动上传成素材；能纯文本就别用
         - 发按钮 → `<QQSendButton buttonsJson="..."/>`，简化写法 `[{"label":"选项A","data":"a"}]`，多行给二维数组（每行 ≤5 个、最多 5 行）；也可给 `<QQSend>`/`<QQSendText>` 传 `keyboardJson`。自定义按钮要内邀权限，没开通就传开放平台申请到的按钮模版 `keyboardId`
         - 图文卡片（标题+描述+链接+缩略图）→ `<QQSendPictureCard>`，群聊单聊都支持
@@ -127,8 +129,8 @@ public partial class QQModule(
         - 格式：纯文本最稳；要按钮或 markdown 才切，带上按钮或 markdown 就会丢掉引用
         - 群聊里点指令按钮只会把 @机器人 data 填进输入框，要用户自己按发送；这时先用 `<QQSendText>` 说明一句
 
-        额度：被动回复群 60 分钟 5 次（机器人是群主/管理员时 50 次）、单聊 60 分钟 4 次，超了平台报 40034128。到上限就别硬发，等对方再开口，或者攒成一条说。
-        收信：图片/语音/视频只给链接，语音自带平台转好的文字（开了本地感官还有识别结果），文本类文件已经读进上下文——都别再去调视觉/听觉服务重复处理同一份附件。对方发的 QQ 表情会显示成 `[表情:赞]` 这种文本，这只是给你读的，回复时别再写这种标记（发出去会变成普通文字），直接写字或用 emoji 字符。别人转发的聊天记录默认折叠成 `[合并转发消息 id=…]`，要真看内容再调 `<QQExpandForward messageId="…"/>`。
+        ### 表情库
+        {表情库}
 
         频道、入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
         报标签不存在、参数缺失时，先输出对应的那一册（`<QQModule/>` 或 `<QQManage/>`）看准签名再重试。
@@ -147,9 +149,10 @@ public partial class QQModule(
                 + "\n出口怎么选："
                 + "\n· 回复当前这条 → QQSend（自动带上可回复的 msg_id，默认出口）；要引用着回就传 quoteMessageId=\"last\""
                 + "\n· 主动/另起一句 → QQSendText（同样支持 quoteMessageId=\"last\"）；要按钮 → QQSendButton，或给 QQSend/QQSendText 传 keyboardJson"
-                + "\n· 图片/视频/文件 → QQSendMedia；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
+                + "\n· 图片/视频/文件 → QQSendMedia（localPath 也可填表情库名：子文件夹名随机一张，根目录文件名即单个表情）；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
+                + "正文里写 [表情: 76]（或收信看到的 [表情: 76] 赞）会发成 QQ 系统表情。"
                 + "按钮/引用/markdown 三者互斥：带按钮就是 markdown，引用会被丢掉；要引用就别带按钮和 markdown。"
                 + "按钮简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}]，多行给二维数组，每行 ≤5 个、最多 5 行。"
                 + "自定义按钮需要「内邀」权限，没开通时按钮不渲染；那就改用开放平台申请到的按钮模版，传 keyboardId。"
@@ -203,6 +206,7 @@ public partial class QQModule(
         {
             string custom = (Configuration?.MainPrompt ?? "").Trim();
             string template = custom.Length > 0 ? custom : DefaultMainPrompt;
+            template = template.Replace("{表情库}", EmoteDocument());
             string owner = OwnerPromptLine();
             if (owner.Length > 0)
             {
@@ -667,7 +671,7 @@ public partial class QQModule(
         bool atAll = body.Contains("<@all>", StringComparison.OrdinalIgnoreCase);
         // <@openid> / <qqbot-at-user id="…"> 统一解析成「@昵称(openid)」，模型才认得出在叫谁
         body = ResolveAtMarkup(body);
-        // <faceType=1,faceId="76",ext="…"> 是 QQ 表情的原始标记，转成 [表情:赞]
+        // <faceType=1,faceId="76",ext="…"> 是 QQ 表情的原始标记，转成 [表情: 76] 赞
         body = ResolveFaceMarkup(body);
         if (isGroup)
         {
@@ -827,6 +831,12 @@ public partial class QQModule(
     /// <summary>QQ 表情标记：&lt;faceType=1,faceId="76",ext="eyJ0ZXh0Ijoi6LWeIn0="&gt;，ext 是 base64 的 {"text":"赞"}</summary>
     static readonly Regex FaceMarkup = new("<faceType=(\\d+),faceId=\"([^\"]*)\"(?:,ext=\"([^\"]*)\")?\\s*/?>", RegexOptions.Compiled);
 
+    /// <summary>回写时的表情写法：[表情: 76] 或 [表情: 76] 赞；后面的名称认得出来才连名称一起换掉。</summary>
+    static readonly Regex FaceShortcut = new(@"\[表情\s*[:：]?\s*(\d+)\](?:(\s*)([A-Za-z0-9\u4e00-\u9fff]+))?", RegexOptions.Compiled);
+
+    /// <summary>收到过的表情编号与展示名，用来认出回写文本里跟着编号的冗余名称。</summary>
+    static readonly ConcurrentDictionary<string, string> faceNames = new();
+
     readonly Dictionary<string, DateTime> recentAtCopies = new(StringComparer.Ordinal);
 
     void PruneAtCopies()
@@ -851,32 +861,63 @@ public partial class QQModule(
         return NewAtMarkup.Replace(text, match => AtDisplay(match.Groups[1].Value));
     }
 
-    /// <summary>把 QQ 表情标记换成 [表情:赞] 这种可读文本；ext 解不出来就退回 faceId</summary>
+    /// <summary>把 QQ 表情标记换成和 QQ 聊天插件一致的 [表情: 76] 赞；ext 解不出名称就只留编号</summary>
     static string ResolveFaceMarkup(string text)
     {
         if (text.Length == 0 || text.Contains("<faceType=", StringComparison.Ordinal) == false)
         {
             return text;
         }
-        return FaceMarkup.Replace(text, match => "[表情:" + FaceLabel(match.Groups[3].Value, match.Groups[2].Value) + "]");
+        return FaceMarkup.Replace(text, match =>
+        {
+            string faceId = match.Groups[2].Value;
+            string label = FaceLabel(match.Groups[3].Value);
+            if (label.Length > 0 && faceId.Length > 0)
+            {
+                faceNames[faceId] = label;
+            }
+            return label.Length > 0
+                ? "[表情: " + faceId + "] " + label
+                : "[表情: " + faceId + "]";
+        });
     }
 
-    static string FaceLabel(string extended, string faceId)
+    /// <summary>把模型回写的 [表情: 76] / [表情: 76] 赞 换成平台内嵌格式 emoji:76</summary>
+    static string ReplaceFaceShortcuts(string text)
+    {
+        if (text.Length == 0 || text.Contains("[表情", StringComparison.Ordinal) == false)
+        {
+            return text;
+        }
+        return FaceShortcut.Replace(text, match =>
+        {
+            string faceId = match.Groups[1].Value;
+            string separator = match.Groups[2].Value;
+            string word = match.Groups[3].Value;
+            if (word.Length > 0 && faceNames.TryGetValue(faceId, out string known) && known == word)
+            {
+                return "emoji:" + faceId;
+            }
+            return "emoji:" + faceId + separator + word;
+        });
+    }
+
+    /// <summary>从 ext 解表情名称，解不出来返回空字符串；老标记带前导 "/" 时去掉。</summary>
+    static string FaceLabel(string extended)
     {
         if (extended.Length == 0)
         {
-            return faceId;
+            return "";
         }
         try
         {
             string json = Encoding.UTF8.GetString(Convert.FromBase64String(extended));
             using JsonDocument document = JsonDocument.Parse(json);
-            string label = QQJson.Text(document.RootElement, "text");
-            return label.Length > 0 ? label : faceId;
+            return QQJson.Text(document.RootElement, "text").Trim().TrimStart('/');
         }
         catch (Exception error) when (error is FormatException or JsonException)
         {
-            return faceId;
+            return "";
         }
     }
 
@@ -1477,6 +1518,7 @@ public partial class QQModule(
 
     JsonObject BuildTextPayload(string text, string targetId, bool isGroup)
     {
+        text = ReplaceFaceShortcuts(text);
         JsonObject payload = new();
         if (Configuration.AtForceMarkdown && QQSendPolish.HasAtMarker(text))
         {
@@ -1554,7 +1596,8 @@ public partial class QQModule(
         + "自定义按钮不显示时改用开放平台申请到的按钮模版：传 keyboardId。"
         + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填真实 message id；"
         + "eventId 用事件回调（FRIEND_ADD / GROUP_ADD_ROBOT / C2C_MSG_RECEIVE 等）的 id 做被动回复；"
-        + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）")]
+        + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）；"
+        + "正文里写 [表情: 76] 会发成 QQ 系统表情")]
     public async Task QQSendText(string targetId, string text, string targetType = "group", string markdown = "", string keyboardJson = "",
         string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false)
     {
@@ -1583,6 +1626,7 @@ public partial class QQModule(
         {
             throw new Exception("正文是空的");
         }
+        body = ReplaceFaceShortcuts(body);
         // markdown 里写本地图片路径时自动上传成素材并替换成 qqbot-media:// 引用
         body = await PublishMarkdownImagesAsync(body);
         bool wantsMarkdown = markdown.Trim().Length > 0 || at.Count > 0 || keyboardJson.Trim().Length > 0
@@ -1822,7 +1866,8 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("上传本地文件并发到 QQ。mediaType：image 图片 / video 视频 / voice 语音（平台直接认 silk、wav、mp3、flac，其它格式自动转 silk） / file 文件；留空按扩展名自动判断。"
-        + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>6MB 走分片）")]
+        + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>6MB 走分片）；"
+        + "localPath 也可以填表情库名字：分类文件夹名随机发一张，单个表情名发那一张")]
     public async Task QQSendMedia(string targetId, string mediaType = "", string localPath = "", string url = "", string targetType = "group")
     {
         bool isGroup = IsGroupTarget(targetType, out string targetError);
@@ -1830,9 +1875,18 @@ public partial class QQModule(
         {
             throw new Exception(targetError);
         }
+        string local = localPath.Trim();
+        if (url.Trim().Length == 0 && local.Length > 0 && File.Exists(local) == false)
+        {
+            string emote = ResolveEmotePath(local);
+            if (emote.Length > 0)
+            {
+                local = emote;
+            }
+        }
         if (mediaType.Trim().Length == 0)
         {
-            mediaType = GuessMediaType(localPath.Trim().Length > 0 ? localPath.Trim() : url.Trim());
+            mediaType = GuessMediaType(local.Length > 0 ? local : url.Trim());
         }
         int fileType = mediaType.Trim().ToLowerInvariant() switch
         {
@@ -1843,13 +1897,13 @@ public partial class QQModule(
             _ => throw new Exception("mediaType 只认 image/video/voice/file")
         };
         string target = targetId.Trim();
-        if (fileType == 1 && url.Trim().Length == 0 && IsAnimatedImage(localPath.Trim()))
+        if (fileType == 1 && url.Trim().Length == 0 && IsAnimatedImage(local))
         {
             // 动图：原图直传 → APNG → 静态 PNG → 文件，逐级降级
-            await SendImageWithFallbackAsync(isGroup, target, localPath.Trim());
+            await SendImageWithFallbackAsync(isGroup, target, local);
             return;
         }
-        string fileInfo = await UploadMediaAsync(isGroup, target, fileType, localPath, url);
+        string fileInfo = await UploadMediaAsync(isGroup, target, fileType, local, url);
         JsonObject payload = new()
         {
             ["msg_type"] = 7,
@@ -1871,6 +1925,7 @@ public partial class QQModule(
     public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "")
     {
         string user = Need(userOpenid, "userOpenid");
+        text = ReplaceFaceShortcuts(text);
         // 流式也要挂在一条真实消息上；别的发送函数都会把 last/最近 换成真实 id、再兜底本会话最近一条，这里补齐
         string resolvedMsgId = ResolveQuoteId(false, user, msgId);
         if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
