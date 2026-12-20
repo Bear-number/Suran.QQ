@@ -22,6 +22,7 @@ public partial class QQModule
         public string GroupId = "";
         public string Head = "";
         public bool Listening;
+        public bool PendingQuoteBack;
         public DateTime LastFlush;
         public DateTime LastUse;
         public readonly List<string> Buffer = new();
@@ -135,6 +136,7 @@ public partial class QQModule
             OfficialGroupState state = GetOfficialGroup(groupId);
             state.Listening = false;
             state.Buffer.Clear();
+            state.PendingQuoteBack = false;
             // 背景缓存保留：下次激活时模型还能知道之前在聊什么
         }
         DetailLog("设置页手动关闭群监听：" + groupId);
@@ -175,14 +177,14 @@ public partial class QQModule
     static readonly Regex GroupSpeakerPattern = new(@"\[([^\[\(]+)\(([^\)]+)\)\]:", RegexOptions.Compiled);
 
     /// <summary>群消息进上下文前的附加：群聊约束句 + 按配置的互动提示。</summary>
-    string GroupInjectText(string message)
+    string GroupInjectText(string message, bool quoteBack)
     {
         string text = message + OfficialGroupSuffix;
-        return AppendInteractionHint(text);
+        return AppendInteractionHint(text, quoteBack);
     }
 
     /// <summary>群消息末尾加一句互动提示（模板 / 概率可配），把可用的互动标签和参数直接摆出来；私聊不加。</summary>
-    string AppendInteractionHint(string message)
+    string AppendInteractionHint(string message, bool quoteBack)
     {
         if (Configuration?.InteractionHintEnabled != true || GroupHeadPattern.IsMatch(message) == false)
         {
@@ -215,8 +217,7 @@ public partial class QQModule
             .Replace("{nick}", nick)
             .Trim());
 
-        if (Configuration.QuoteBackHintEnabled && botOpenId.Length > 0
-            && message.Contains("(" + botOpenId + ")", StringComparison.Ordinal))
+        if (Configuration.QuoteBackHintEnabled && quoteBack)
         {
             hint.Append("（").Append(nick).Append("@了你或引用了你的消息，回应时可以用 <QQSend quoteMessageId=\"last\">要回的话</QQSend> 引用TA这条）");
         }
@@ -248,7 +249,7 @@ public partial class QQModule
             if (mode == "all")
             {
                 LogLive("收", true, groupId, targetName, line);
-                interactor.Chat(GroupInjectText(head + "\n" + line));
+                interactor.Chat(GroupInjectText(head + "\n" + line, mentioned));
                 systemEventService?.ResetScheduledWake();
                 return;
             }
@@ -263,7 +264,7 @@ public partial class QQModule
                     return;
                 }
                 LogLive("收", true, groupId, targetName, line);
-                interactor.Chat(GroupInjectText(head + "\n" + line));
+                interactor.Chat(GroupInjectText(head + "\n" + line, mentioned));
                 systemEventService?.ResetScheduledWake();
                 return;
             }
@@ -289,6 +290,10 @@ public partial class QQModule
             }
 
             LogLive("收", true, groupId, targetName, line);
+            if (mentioned)
+            {
+                state.PendingQuoteBack = true;
+            }
 
             if (state.Listening == false)
             {
@@ -369,6 +374,7 @@ public partial class QQModule
                 {
                     state.Listening = false;
                     state.Buffer.Clear();
+                    state.PendingQuoteBack = false;
                     // 背景缓存保留：下次唤醒时仍能带出刚才的聊天
                     DetailLog("群监听空闲超时，自动关闭：" + state.Head);
                 }
@@ -411,6 +417,7 @@ public partial class QQModule
             {
                 state.Listening = false;
                 state.Buffer.Clear();
+                state.PendingQuoteBack = false;
             }
             else
             {
@@ -459,7 +466,8 @@ public partial class QQModule
 
         string groupName = identities == null ? "" : identities.GroupName(state.GroupId);
         LogLive("推", true, state.GroupId, groupName, text.ToString().TrimEnd());
-        interactor.Chat(GroupInjectText(text.ToString().TrimEnd()));
+        interactor.Chat(GroupInjectText(text.ToString().TrimEnd(), state.PendingQuoteBack));
+        state.PendingQuoteBack = false;
         systemEventService?.ResetScheduledWake();
 
         if (Configuration.GroupCloseAfterReply)

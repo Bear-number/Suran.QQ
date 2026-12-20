@@ -16,6 +16,24 @@ public partial class QQModule
     readonly QQReceivedMessageCache receivedMessages = new();
 
     string MessagesFolder => Path.Combine(AlifePath.StorageFolderPath, Configuration.DataFolder.Trim(), "messages");
+    string SentMessagesFolder => Path.Combine(MessagesFolder, "sent");
+
+    void RememberSentMessage(bool isGroup, string targetId, string messageId, string refIdx, string text)
+    {
+        if (refIdx.Length == 0 && text.Length == 0)
+        {
+            return;
+        }
+        receivedMessages.Add(SentMessagesFolder, isGroup, targetId, new QQReceivedMessage
+        {
+            MessageId = refIdx.Length > 0 ? refIdx : messageId,
+            GroupId = isGroup ? targetId : "",
+            SenderId = "",
+            SenderName = "我",
+            Text = text,
+            Time = DateTime.Now
+        });
+    }
 
     void RememberReceivedMessage(bool isGroup, string targetId, string senderId, string display, string messageId, string text)
     {

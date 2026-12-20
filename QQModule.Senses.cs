@@ -124,15 +124,15 @@ public partial class QQModule
         }
     }
 
-    /// <summary>语音转写：下载后交给宿主听觉模型；silk 由 AudioDecoder 负责解码。</summary>
-    async Task<string> TryHearVoiceAsync(string url)
+    /// <summary>语音转写：下载后交给宿主听觉模型；扩展名按来源格式传（wav / silk），silk 由 AudioDecoder 负责解码。</summary>
+    async Task<string> TryHearVoiceAsync(string url, string extension)
     {
         if (Configuration.InboundSpeechRecognition == false)
         {
             return null;
         }
 
-        string path = await DownloadSenseFileAsync(url, ".silk", 20L * 1024 * 1024);
+        string path = await DownloadSenseFileAsync(url, extension, 20L * 1024 * 1024);
         if (path == null)
         {
             return null;

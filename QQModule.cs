@@ -117,7 +117,7 @@ public partial class QQModule(
         - 发按钮 → `<QQSendButton buttonsJson="..."/>`，简化写法 `[{"label":"选项A","data":"a"}]`，多行给二维数组（每行 ≤5 个、最多 5 行）；也可给 `<QQSend>`/`<QQSendText>` 传 `keyboardJson`。自定义按钮要内邀权限，没开通就传开放平台申请到的按钮模版 `keyboardId`
         - 图文卡片（标题+描述+链接+缩略图）→ `<QQSendPictureCard>`，群聊单聊都支持
         - 撤自己刚发的 → `<QQRecall>`，messageId 留空撤最近一条，平台只给 2 分钟
-        - 群里 @ 某人 → 先 `<QQFindPerson keyword="昵称"/>` 拿 openid，再 `<QQSendText atOpenids="..." />`；光写名字 @ 不到，编的 openid 会被拒。@ 会自动转 markdown，这时候引用发不出去
+        - 群里 @ 某人 → 用消息头里那个人的 openid（方括号里那串 32 位十六进制），填进 `<QQSendText atOpenids="..." />`；上下文里没出现过这个人的 openid 时才 `<QQFindPerson keyword="昵称"/>` 查。光写名字 @ 不到，编的 openid 会被拒。@ 会自动转 markdown，这时候引用发不出去
         - @全体成员 → `atOpenids="all"`；要求机器人是群管理员，且每个群每天只能发一次
         - 单聊里想把人叫回来 → `<QQSendText wakeup="true">`（互动召回，30 天内分 4 个周期各 1 条）
         - 单聊想让用户点一下接着聊 → 给 `<QQSend>`/`<QQSendText>` 加 `suggestPrompts`（竖线分隔，最多 3 条、每条 ≤20 字）；流式最后一帧用 `<QQStreamText inputState="20" suggestPrompts="..."/>`
@@ -637,7 +637,7 @@ public partial class QQModule(
         long messageType = QQJson.Integer(data, "message_type");
         if (messageType == 3)
         {
-            body = "[结构化卡片，正文取不到内容] " + body;
+            body = DescribeArkCard(data);
         }
         if (messageType == 102)
         {
@@ -719,7 +719,7 @@ public partial class QQModule(
         string line = speaker + ":" + body + quoted + attachmentText;
 
         // 是否立刻注入、丢弃还是进缓存，交给「群监听 / 缓存防抖」那一层决定
-        bool mentioned = IsMentioned(data);
+        bool mentioned = IsMentioned(data, isGroup, targetId);
         if (isGroup)
         {
             // 双副本宽限：全量消息与 @ 副本同时到达时，全量这份等一会儿，发现 @ 副本已注入就丢掉
@@ -787,8 +787,8 @@ public partial class QQModule(
         }
     }
 
-    /// <summary>@ 判定：平台给的 mentions[].is_you 最可靠，缺失时按 mentions 里的 openid 兜底。</summary>
-    bool IsMentioned(JsonElement data)
+    /// <summary>@ 判定：平台给的 mentions[].is_you 最可靠，缺失时按 mentions 里的 openid 兜底；引用机器人消息也算。</summary>
+    bool IsMentioned(JsonElement data, bool isGroup, string targetId)
     {
         foreach (JsonElement mention in QQJson.Array(data, "mentions"))
         {
@@ -831,7 +831,21 @@ public partial class QQModule(
                 return true;
             }
         }
-        return false;
+        // 引用机器人消息：事件里 msg_elements 通常不带 author，靠引用索引或引用原文对机器人发过的消息
+        return IsQuotingBot(data, isGroup, targetId);
+    }
+
+    bool IsQuotingBot(JsonElement data, bool isGroup, string targetId)
+    {
+        string quotedRef = ReadQuotedReferenceId(data);
+        string quotedText = QuotedElementText(data);
+        if (quotedRef.Length == 0 && quotedText.Length == 0)
+        {
+            return false;
+        }
+        return receivedMessages.Recent(SentMessagesFolder, isGroup, targetId, 50).Any(sent =>
+            (quotedRef.Length > 0 && sent.MessageId == quotedRef)
+            || (quotedText.Length > 0 && sent.Text == quotedText));
     }
 
     static readonly Regex LegacyAtMarkup = new(@"<@!?([0-9A-Za-z\-_]+)>", RegexOptions.Compiled);
@@ -949,27 +963,38 @@ public partial class QQModule(
         ".ini", ".toml", ".cs", ".py", ".js", ".ts", ".html", ".css", ".sql", ".bat", ".ps1", ".sh"
     ];
 
-    /// <summary>附件说明：图片/视频给链接并提示模型可自行看图；开了本地感官就再补语音转写、图片/视频描述；文本类文件按配置读入上下文。</summary>
+    /// <summary>附件说明：语音优先用平台自带识别文本，没有才本地转写；图片/视频给链接并提示模型可自行看图；文本类文件按配置读入上下文。</summary>
     async Task<string> DescribeAttachmentsAsync(JsonElement data)
     {
         List<string> lines = new();
         foreach (JsonElement item in QQJson.Array(data, "attachments"))
         {
             string contentType = QQJson.Text(item, "content_type");
+            string url = QQJson.Text(item, "url");
+            if (contentType == "voice")
+            {
+                string platformAsr = QQJson.Text(item, "asr_refer_text").Trim();
+                if (platformAsr.Length > 0)
+                {
+                    lines.Add("\n[语音内容（平台识别）]" + platformAsr);
+                    continue;
+                }
+                string wavUrl = QQJson.Text(item, "voice_wav_url").Trim();
+                string heard = await TryHearVoiceAsync(wavUrl.Length > 0 ? wavUrl : url, wavUrl.Length > 0 ? ".wav" : ".silk");
+                lines.Add(heard != null ? "\n[语音内容（本地识别）]" + heard : "\n[附件:语音]");
+                continue;
+            }
             string label = contentType switch
             {
-                "voice" => "语音",
                 "image/jpeg" or "image/png" or "image/gif" => "图片",
                 "video/mp4" => "视频",
                 "file" => "文件",
                 _ => contentType.Length > 0 ? contentType : "附件"
             };
-            string url = QQJson.Text(item, "url");
             string fileName = QQJson.Text(item, "filename");
             bool isImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
             bool isVideo = contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
             lines.Add("\n[附件:" + label + "] " + url
-                + (QQJson.Text(item, "asr_refer_text").Length > 0 ? "（平台ASR文本：" + QQJson.Text(item, "asr_refer_text") + "）" : "")
                 + (isImage && url.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                     ? "\n　　（要看图就调 <AnalyseImage pathOrUrl=\"" + url + "\" prompt=\"简述这张图\"/>）"
                     : "")
@@ -977,15 +1002,7 @@ public partial class QQModule(
                     ? "\n　　（要看视频就调 <AnalyzeVideo url=\"" + url + "\" question=\"总结这个视频\"/>，后台分析完会推送结果）"
                     : ""));
 
-            if (contentType == "voice")
-            {
-                string heard = await TryHearVoiceAsync(url);
-                if (heard != null)
-                {
-                    lines.Add("\n[语音内容（本地识别）]" + heard);
-                }
-            }
-            else if (isImage)
+            if (isImage)
             {
                 string seen = await TryDescribeImageAsync(url, contentType);
                 if (seen != null)
@@ -1004,7 +1021,63 @@ public partial class QQModule(
         return string.Join("", lines);
     }
 
-    /// <summary>引用回复时把被引用那条的作者与正文带出来（截断 300 字）。</summary>
+    /// <summary>结构化卡片（message_type=3 + ark_data）转成一行可读说明：[卡片: 类型 - 标题 - 描述 - 链接]。</summary>
+    static string DescribeArkCard(JsonElement data)
+    {
+        if (data.TryGetProperty("ark_data", out JsonElement ark) == false || ark.ValueKind != JsonValueKind.Object)
+        {
+            return "[卡片]";
+        }
+        string kind = QQJson.Text(ark, "ark_name").Trim();
+        string title = "";
+        string desc = "";
+        string url = "";
+        if (ark.TryGetProperty("fields", out JsonElement fields) && fields.ValueKind == JsonValueKind.Object)
+        {
+            title = ReadArkField(fields, "title");
+            desc = ReadArkField(fields, "desc");
+            url = ReadArkField(fields, "jump_url");
+        }
+        List<string> parts = new();
+        if (kind.Length > 0) parts.Add(kind);
+        if (title.Length > 0) parts.Add(title);
+        if (desc.Length > 0) parts.Add(desc);
+        if (url.Length > 0) parts.Add(url);
+        if (parts.Count == 0)
+        {
+            string prompt = QQJson.Text(ark, "prompt").Trim();
+            return prompt.Length > 0 ? "[卡片] " + prompt : "[卡片]";
+        }
+        return "[卡片: " + string.Join(" - ", parts) + "]";
+    }
+
+    static string ReadArkField(JsonElement fields, string name)
+    {
+        if (fields.TryGetProperty(name, out JsonElement value) == false)
+        {
+            return "";
+        }
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            return (value.GetString() ?? "").Trim();
+        }
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            List<string> items = new();
+            foreach (JsonElement item in value.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    string text = (item.GetString() ?? "").Trim();
+                    if (text.Length > 0) items.Add(text);
+                }
+            }
+            return string.Join("、", items);
+        }
+        return "";
+    }
+
+    /// <summary>引用回复时把被引用那条的作者（事件给了才有）与正文带出来（截断 300 字）。</summary>
     string DescribeQuoted(JsonElement data)
     {
         if (QQJson.Integer(data, "message_type") != 103 && QQJson.Has(data, "message_reference") == false)
@@ -1014,32 +1087,36 @@ public partial class QQModule(
         foreach (JsonElement element in QQJson.Array(data, "msg_elements"))
         {
             string content = QQJson.Text(element, "content");
-            if (content.Length == 0
-                || element.TryGetProperty("author", out JsonElement author) == false
-                || author.ValueKind != JsonValueKind.Object)
+            if (content.Length == 0)
             {
                 continue;
             }
-            string openid = QQJson.Text(author, "member_openid");
-            if (openid.Length == 0)
+            string openid = "";
+            string name = "";
+            if (element.TryGetProperty("author", out JsonElement author) && author.ValueKind == JsonValueKind.Object)
             {
-                openid = QQJson.Text(author, "user_openid");
+                openid = QQJson.Text(author, "member_openid");
+                if (openid.Length == 0)
+                {
+                    openid = QQJson.Text(author, "user_openid");
+                }
+                if (openid.Length == 0)
+                {
+                    openid = QQJson.Text(author, "id");
+                }
+                name = identities == null ? "" : identities.DisplayName(openid);
+                if (name.Length == 0 || name == "昵称未知")
+                {
+                    name = "某人";
+                }
             }
-            if (openid.Length == 0)
-            {
-                openid = QQJson.Text(author, "id");
-            }
-            string name = identities == null ? "" : identities.DisplayName(openid);
-            if (name.Length == 0 || name == "昵称未知")
-            {
-                name = "某人";
-            }
+            string who = openid.Length > 0 ? name + "(" + openid + ")" : "";
             if (QQJson.Integer(element, "message_type") == 102)
             {
-                return "\n[引用 " + name + "(" + openid + ") 的合并转发消息（未展开）]";
+                return "\n[引用" + (who.Length > 0 ? " " + who + " " : "") + "的合并转发消息（未展开）]";
             }
             string trimmed = content.Length > 300 ? content[..300] + "…" : content;
-            return "\n[引用 " + name + "(" + openid + ")]" + trimmed;
+            return who.Length > 0 ? "\n[引用 " + who + "]" + trimmed : "\n[引用] " + trimmed;
         }
         return "";
     }
@@ -1254,6 +1331,39 @@ public partial class QQModule(
         return "";
     }
 
+    /// <summary>被引用消息的索引：message_scene.ext 里的 "ref_msg_idx=REFIDX_…"（引用场景才有）</summary>
+    static string ReadQuotedReferenceId(JsonElement data)
+    {
+        if (data.TryGetProperty("message_scene", out JsonElement scene) == false
+            || scene.ValueKind != JsonValueKind.Object)
+        {
+            return "";
+        }
+        foreach (JsonElement item in QQJson.Array(scene, "ext"))
+        {
+            string text = item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : "";
+            if (text.StartsWith("ref_msg_idx=", StringComparison.Ordinal))
+            {
+                return text["ref_msg_idx=".Length..].Trim();
+            }
+        }
+        return "";
+    }
+
+    /// <summary>被引用消息的原文：引用事件的 msg_elements 里第一条带正文的元素</summary>
+    static string QuotedElementText(JsonElement data)
+    {
+        foreach (JsonElement element in QQJson.Array(data, "msg_elements"))
+        {
+            string content = QQJson.Text(element, "content").Trim();
+            if (content.Length > 0)
+            {
+                return content;
+            }
+        }
+        return "";
+    }
+
     static string DescribeGroupEvent(string eventName, JsonElement data)
     {
         string group = QQJson.Text(data, "group_openid");
@@ -1423,7 +1533,7 @@ public partial class QQModule(
             payload.Remove("msg_seq");
             DetailLog(operation + " 被动窗口失效（" + ex.Code.ToString(CultureInfo.InvariantCulture) + "），已改走主动消息");
             result = await RequireRest().PostAsync(url, payload, DestroyCancellationToken);
-            RememberBotMessage(isGroup, targetId, result);
+            RememberBotMessage(isGroup, targetId, result, payload);
             LogOutbound(isGroup, targetId, payload);
             OfficialAfterReply(isGroup, targetId.Trim());
             return result;
@@ -1432,21 +1542,25 @@ public partial class QQModule(
         {
             RecordReply(messageId, limitSeconds);
         }
-        RememberBotMessage(isGroup, targetId, result);
+        RememberBotMessage(isGroup, targetId, result, payload);
         DetailLog(operation + " 成功：" + QQJson.Text(result, "id"));
         LogOutbound(isGroup, targetId, payload);
         OfficialAfterReply(isGroup, targetId.Trim());
         return result;
     }
 
-    /// <summary>记下机器人最近一条发出的消息 id，撤回时 messageId 可以不填。</summary>
-    void RememberBotMessage(bool isGroup, string targetId, JsonElement result)
+    /// <summary>记下机器人最近一条发出的消息：id 供撤回，ref_idx + 原文供认出「引用的是机器人消息」。</summary>
+    void RememberBotMessage(bool isGroup, string targetId, JsonElement result, JsonObject payload)
     {
         string id = QQJson.Text(result, "id");
         if (id.Length > 0)
         {
             lastBotMessageId[ConversationKey(isGroup, targetId.Trim())] = id;
         }
+        string refIdx = result.TryGetProperty("ext_info", out JsonElement extInfo) && extInfo.ValueKind == JsonValueKind.Object
+            ? QQJson.Text(extInfo, "ref_idx")
+            : "";
+        RememberSentMessage(isGroup, targetId.Trim(), id, refIdx, OutgoingSummary(payload));
     }
 
     /// <summary>同一个 msg_id 的每一句都要换新的 msg_seq，从 1 开始单调递增</summary>

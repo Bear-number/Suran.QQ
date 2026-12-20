@@ -58,7 +58,7 @@ static class QQSendPolish
         List<string> suspicious = openids.Where(openid => IsAtEveryone(openid) == false)
             .Where(openid => openid.Length is < 16 or > 64).ToList();
         return suspicious.Count == 0 ? "" : "这些不像 openid（官方是 32 位十六进制串）：" + string.Join("、", suspicious)
-            + "。要 @ 人先拿 QQFindPerson 查出 openid，别用昵称——昵称任何人都能改成一样的";
+            + "。openid 就在对方消息头的方括号里；上下文里没有再用 QQFindPerson 查，别用昵称——昵称任何人都能改成一样的";
     }
 
     /// <summary>markdown 与引用回复互斥：两个都给就拒绝，让调用方选一个，不悄悄丢内容</summary>
