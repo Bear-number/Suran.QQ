@@ -201,12 +201,6 @@ public partial class QQModule
         Match speaker = GroupSpeakerPattern.Matches(message).Cast<Match>().LastOrDefault();
         string uin = speaker?.Groups[1].Value ?? scopeId;
         string nick = speaker?.Groups[2].Value ?? "对方";
-        int ownerMark = nick.IndexOf("，所有者", StringComparison.Ordinal);
-        if (ownerMark >= 0)
-        {
-            nick = nick[..ownerMark];
-        }
-
         string template = string.IsNullOrWhiteSpace(Configuration.InteractionHintText)
             ? QQConfig.DefaultInteractionHintText
             : Configuration.InteractionHintText;

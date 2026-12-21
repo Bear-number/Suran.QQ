@@ -54,7 +54,7 @@ public class QQConfig
     public bool QuoteBackHintEnabled { get; set; } = true;
 
     [DisplayName("所有者·openid")]
-    [Description("所有者本人的 openid，多个用逗号或换行分隔；也认已学到的 QQ 号。填了之后：所有者的消息在注入时标「所有者」，敏感操作对所有者直接放行")]
+    [Description("所有者本人的 openid，多个用逗号或换行分隔；也认已学到的 QQ 号。填了之后：敏感操作对所有者直接放行")]
     public string OwnerOpenIds { get; set; } = "";
 
     [DisplayName("凭据·AppID")]

@@ -107,7 +107,7 @@ internal sealed class QQConfigFields
         start = i;
     }
 
-    /// <summary>所有者身份：填了之后消息注入会标「所有者」，敏感操作对所有者直接放行。</summary>
+    /// <summary>所有者身份：填了之后敏感操作对所有者直接放行。</summary>
     public void Owner(RenderTreeBuilder b, ref int start, QQConfig cfg)
     {
         int i = start;

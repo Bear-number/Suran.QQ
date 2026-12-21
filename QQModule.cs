@@ -145,8 +145,7 @@ public partial class QQModule(
             Description = "收发 QQ 群/私聊消息、发富媒体和按钮、找人和查群时用；"
                 + "这是 QQ 官方机器人（q.qq.com OpenAPI）通道。",
             Explanation = "目标 ID 是 32 位十六进制 openid，不是 QQ 号也不是群号：群用 group_openid，私聊用 user_openid。"
-                + "注入进会话的消息首行形如 [QQ官方群聊消息(group_openid)] 或 [QQ官方私聊消息(user_openid)]，下一行是 [openid(昵称)]:正文"
-                + "（配置里填了所有者 openid 时，所有者的消息会标成 [openid(昵称，所有者)]）。"
+                + "注入进会话的消息首行形如 [QQ官方群聊消息(group_openid)] 或 [QQ官方私聊消息(user_openid)]，下一行是 [openid(昵称)]:正文。"
                 + "\n出口怎么选："
                 + "\n· 回复当前这条 → QQSend（自动带上可回复的 msg_id，默认出口）；要引用着回就传 quoteMessageId=\"last\""
                 + "\n· 主动/另起一句 → QQSendText（同样支持 quoteMessageId=\"last\"）；要按钮 → QQSendButton，或给 QQSend/QQSendText 传 keyboardJson"
@@ -664,8 +663,8 @@ public partial class QQModule(
         string authorName = QQJson.Text(author, "username");
         if (authorName.Length == 0)
         {
-            // 2026-11 起群消息事件带群内昵称，单聊事件也补了昵称
-            authorName = QQJson.Text(data, "member_nickname");
+            // username 为空时用群内昵称兜底
+            authorName = QQJson.Text(author, "member_nickname");
         }
         identities?.RememberNickname(senderId, authorName);
         // 指令按钮点下去就是一条 data 消息：超限 / 过期 / 重复的点击在这里拦下
@@ -712,7 +711,7 @@ public partial class QQModule(
         string groupName = isGroup && identities != null ? identities.GroupName(targetId) : "";
         string attachmentText = await DescribeAttachmentsAsync(data);
         string quoted = Configuration.InjectQuotedContent ? ResolveFaceMarkup(DescribeQuoted(data)) : "";
-        string speaker = "[" + senderId + "(" + display + (IsOwner(senderId) ? "，所有者" : "") + ")]";
+        string speaker = "[" + senderId + "(" + display + ")]";
         string head = isGroup
             ? "[QQ官方群聊消息(" + targetId + (groupName.Length > 0 ? "," + groupName : "") + ")]"
             : "[QQ官方私聊消息(" + targetId + ")]";
