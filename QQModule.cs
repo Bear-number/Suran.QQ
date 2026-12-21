@@ -54,6 +54,8 @@ public partial class QQModule(
     QQRestClient rest;
     QQGatewayClient gateway;
     string botOpenId = "";
+    string botNickname = "";
+    string botAvatarUrl = "";
     string botResolveError = "";
     QQIdentityStore identities;
     DateTime lastIdentitySaved = DateTime.MinValue;
@@ -153,7 +155,7 @@ public partial class QQModule(
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
                 + "\n· 单聊想让用户点选下一句 → 给 QQSend/QQSendText 加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）；走流式就最后发 inputState=\"20\" 带上它"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
-                + "正文里写 [表情: 76]（或收信看到的 [表情: 76] 赞）会发成 QQ 系统表情。"
+                + "表情照收信里的写法回写，如 [（表情: 76）赞]，发出时转成表情字符。"
                 + "按钮/引用/markdown 三者互斥：带按钮就是 markdown，引用会被丢掉；要引用就别带按钮和 markdown。"
                 + "按钮简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}]，多行给二维数组，每行 ≤5 个、最多 5 行。"
                 + "自定义按钮需要「内邀」权限，没开通时按钮不渲染；那就改用开放平台申请到的按钮模版，传 keyboardId。"
@@ -324,6 +326,8 @@ public partial class QQModule(
         rest = null;
         gateway = null;
         botOpenId = "";
+        botNickname = "";
+        botAvatarUrl = "";
         botResolveError = "";
         gatewayStateText = "还没起连接";
         logger.LogInformation("[QQOfficial] 传输层已停止：{Reason}", reason);
@@ -406,6 +410,13 @@ public partial class QQModule(
         return true;
     }
 
+    void ApplySelfInfo(JsonElement self)
+    {
+        botOpenId = QQJson.Text(self, "id");
+        botNickname = QQJson.Text(self, "username");
+        botAvatarUrl = QQJson.Text(self, "avatar");
+    }
+
     /// <summary>取机器人自己的 openid：官方会把机器人发出去的消息再推回来，没有它挡不住回声</summary>
     async Task ResolveSelfAsync(CancellationToken cancelToken)
     {
@@ -414,7 +425,7 @@ public partial class QQModule(
             try
             {
                 JsonElement self = await RequireRest().GetAsync("/users/@me", cancelToken);
-                botOpenId = QQJson.Text(self, "id");
+                ApplySelfInfo(self);
                 DetailLog("机器人 openid 已取到");
                 return;
             }
@@ -678,7 +689,7 @@ public partial class QQModule(
         bool atAll = body.Contains("<@all>", StringComparison.OrdinalIgnoreCase);
         // <@openid> / <qqbot-at-user id="…"> 统一解析成「@昵称(openid)」，模型才认得出在叫谁
         body = ResolveAtMarkup(body);
-        // <faceType=1,faceId="76",ext="…"> 是 QQ 表情的原始标记，转成 [表情: 76] 赞
+        // <faceType=1,faceId="76"> 是 QQ 表情的原始标记，转成 [（表情: 76）赞]
         body = ResolveFaceMarkup(body);
         if (isGroup)
         {
@@ -849,14 +860,11 @@ public partial class QQModule(
 
     static readonly Regex LegacyAtMarkup = new(@"<@!?([0-9A-Za-z\-_]+)>", RegexOptions.Compiled);
     static readonly Regex NewAtMarkup = new("<qqbot-at-user\\s+id\\s*=\\s*\"([^\"]+)\"\\s*/?>", RegexOptions.Compiled);
-    /// <summary>QQ 表情标记：&lt;faceType=1,faceId="76",ext="eyJ0ZXh0Ijoi6LWeIn0="&gt;，ext 是 base64 的 {"text":"赞"}</summary>
-    static readonly Regex FaceMarkup = new("<faceType=(\\d+),faceId=\"([^\"]*)\"(?:,ext=\"([^\"]*)\")?\\s*/?>", RegexOptions.Compiled);
+    /// <summary>QQ 表情标记：&lt;faceType=1,faceId="76"&gt;，收信统一转成 [（表情: 76）赞]</summary>
+    static readonly Regex FaceMarkup = new("<faceType=\\d+,faceId=\"([^\"]*)\"[^>]*>", RegexOptions.Compiled);
 
-    /// <summary>回写时的表情写法：[表情: 76] 或 [表情: 76] 赞；后面的名称认得出来才连名称一起换掉。</summary>
-    static readonly Regex FaceShortcut = new(@"\[表情\s*[:：]?\s*(\d+)\](?:(\s*)([A-Za-z0-9\u4e00-\u9fff]+))?", RegexOptions.Compiled);
-
-    /// <summary>收到过的表情编号与展示名，用来认出回写文本里跟着编号的冗余名称。</summary>
-    static readonly ConcurrentDictionary<string, string> faceNames = new();
+    /// <summary>发信时的表情写法：emoji:76、[（表情: 76）赞]、[表情: 76]，换成对应的 Unicode 字符。</summary>
+    static readonly Regex FaceShortcut = new(@"emoji:(\d+)|\[（表情\s*[:：]\s*(\d+)）[^\]]*\]|\[表情\s*[:：]?\s*(\d+)\]", RegexOptions.Compiled);
 
     readonly Dictionary<string, DateTime> recentAtCopies = new(StringComparer.Ordinal);
 
@@ -882,7 +890,7 @@ public partial class QQModule(
         return NewAtMarkup.Replace(text, match => AtDisplay(match.Groups[1].Value));
     }
 
-    /// <summary>把 QQ 表情标记换成和 QQ 聊天插件一致的 [表情: 76] 赞；ext 解不出名称就只留编号</summary>
+    /// <summary>把 QQ 表情标记换成 [（表情: 76）赞] 写法；名字查不到就只留编号。</summary>
     static string ResolveFaceMarkup(string text)
     {
         if (text.Length == 0 || text.Contains("<faceType=", StringComparison.Ordinal) == false)
@@ -891,55 +899,32 @@ public partial class QQModule(
         }
         return FaceMarkup.Replace(text, match =>
         {
-            string faceId = match.Groups[2].Value;
-            string label = FaceLabel(match.Groups[3].Value);
-            if (label.Length > 0 && faceId.Length > 0)
-            {
-                faceNames[faceId] = label;
-            }
-            return label.Length > 0
-                ? "[表情: " + faceId + "] " + label
-                : "[表情: " + faceId + "]";
+            string faceId = match.Groups[1].Value;
+            string name = QQFaceName.Name(faceId);
+            return name.Length > 0
+                ? "[（表情: " + faceId + "）" + name + "]"
+                : "[（表情: " + faceId + "）]";
         });
     }
 
-    /// <summary>把模型回写的 [表情: 76] / [表情: 76] 赞 换成平台内嵌格式 emoji:76</summary>
+    /// <summary>把 emoji:76 / [（表情: 76）赞] / [表情: 76] 换成 Unicode 表情字符；表里没有的保留原文。</summary>
     static string ReplaceFaceShortcuts(string text)
     {
-        if (text.Length == 0 || text.Contains("[表情", StringComparison.Ordinal) == false)
+        if (text.Length == 0
+            || (text.Contains("emoji:", StringComparison.Ordinal) == false
+                && text.Contains("[表情", StringComparison.Ordinal) == false
+                && text.Contains("[（表情", StringComparison.Ordinal) == false))
         {
             return text;
         }
         return FaceShortcut.Replace(text, match =>
         {
-            string faceId = match.Groups[1].Value;
-            string separator = match.Groups[2].Value;
-            string word = match.Groups[3].Value;
-            if (word.Length > 0 && faceNames.TryGetValue(faceId, out string known) && known == word)
-            {
-                return "emoji:" + faceId;
-            }
-            return "emoji:" + faceId + separator + word;
+            string faceId = match.Groups[1].Value.Length > 0 ? match.Groups[1].Value
+                : match.Groups[2].Value.Length > 0 ? match.Groups[2].Value
+                : match.Groups[3].Value;
+            string emoji = QQFaceUnicode.ToUnicode(faceId);
+            return emoji.Length > 0 ? emoji : "emoji:" + faceId;
         });
-    }
-
-    /// <summary>从 ext 解表情名称，解不出来返回空字符串；老标记带前导 "/" 时去掉。</summary>
-    static string FaceLabel(string extended)
-    {
-        if (extended.Length == 0)
-        {
-            return "";
-        }
-        try
-        {
-            string json = Encoding.UTF8.GetString(Convert.FromBase64String(extended));
-            using JsonDocument document = JsonDocument.Parse(json);
-            return QQJson.Text(document.RootElement, "text").Trim().TrimStart('/');
-        }
-        catch (Exception error) when (error is FormatException or JsonException)
-        {
-            return "";
-        }
     }
 
     string AtDisplay(string openid)
@@ -1788,7 +1773,7 @@ public partial class QQModule(
         + "eventId 用事件通知里给出的 event_id 做被动回复；"
         + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）；"
         + "suggestPrompts 单聊可给自动建议（竖线分隔，最多 3 条、每条 ≤20 字）；"
-        + "正文里写 [表情: 76] 会发成 QQ 系统表情")]
+        + "表情照收信里的写法回写，如 [（表情: 76）赞]，发出时转成表情字符")]
     public async Task QQSendText(string targetId, string text, string targetType = "group", string markdown = "", string keyboardJson = "",
         string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false, string suggestPrompts = "")
     {
@@ -2349,10 +2334,10 @@ public partial class QQModule(
         try
         {
             JsonElement self = await RequireRest().GetAsync("/users/@me", DestroyCancellationToken);
-            botOpenId = QQJson.Text(self, "id");
+            ApplySelfInfo(self);
             botResolveError = "";
             lines.Add("机器人自身：openid " + (botOpenId.Length > 0 ? botOpenId[..Math.Min(8, botOpenId.Length)] + "…（" + botOpenId.Length + " 位）" : "没拿到")
-                + "，名称 " + QQJson.Text(self, "username") + "，挡回声就按这个 openid 认");
+                + "，名称 " + botNickname + "，挡回声就按这个 openid 认");
         }
         catch (Exception selfError)
         {

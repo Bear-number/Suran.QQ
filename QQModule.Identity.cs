@@ -19,6 +19,24 @@ public partial class QQModule
 {
     const int learnMembersMaxPages = 10;
 
+    /// <summary>机器人自己的昵称，供其它插件反射读取。</summary>
+    public string BotNickname => botNickname;
+
+    /// <summary>机器人自己的头像地址，供其它插件反射读取。</summary>
+    public string BotAvatarUrl => botAvatarUrl;
+
+    /// <summary>按用户 openid 拼头像地址（官方头像地址，不要求好友关系）。</summary>
+    public string QQAvatarUrl(string openid) => AppAvatarUrl(openid);
+
+    string AppAvatarUrl(string openid)
+    {
+        string appId = Configuration?.AppId?.Trim() ?? "";
+        string id = (openid ?? "").Trim();
+        return appId.Length > 0 && id.Length > 0
+            ? "https://thirdqq.qlogo.cn/qqapp/" + appId + "/" + Uri.EscapeDataString(id) + "/100"
+            : "";
+    }
+
     string ownerCacheRaw = "";
     List<string> ownerCache = new();
 

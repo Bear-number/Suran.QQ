@@ -46,7 +46,7 @@ public class QQConfig
     public string InteractionHintText { get; set; } = DefaultInteractionHintText;
 
     public const string DefaultInteractionHintText = """
-        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 正文里写 [表情: 76] 发 QQ 系统表情 / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 正文里写 [（表情: 76）赞] 发表情 / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
         """;
 
     [DisplayName("互动·被@或引用时回引")]
