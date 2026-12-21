@@ -310,8 +310,8 @@ public class QQConfig
     public int MarkdownImageWarnAt { get; set; } = 90;
 
     [DisplayName("发送·@ 标记形态")]
-    [Description("legacy = <@openid>（平台自己下发用的那种，默认）；new = <qqbot-at-user id=\"…\" />（官方文档推荐，但部分环境会当纯文本）")]
-    public string AtMarkupStyle { get; set; } = "legacy";
+    [Description("new = <qqbot-at-user id=\"…\" />（官方现行格式，默认）；legacy = <@openid>（旧协议，即将弃用）")]
+    public string AtMarkupStyle { get; set; } = "new";
 
     [DisplayName("发送·含 @ 强制 markdown")]
     [Description("开：正文里出现 @ 标记就自动按 markdown 发（纯文本里 @ 只会显示成字符），默认开")]

@@ -8,8 +8,7 @@ namespace Suran.QQ;
 
 /// <summary>
 /// 发送侧的几个"平台不报错但效果不对"的坑，集中放在这里，都是纯函数好单测：
-/// ① @ 人：官方群消息里 @ 的形态是富文本标记 <code>&lt;@openid&gt;</code>，而带 @ 的正文必须走 markdown（msg_type=2），
-///    纯文本里写这个标记只会显示成一串字符；新式 <code>&lt;qqbot-at-user id=…/&gt;</code> 实测在群里被当纯文本显示，所以仍用 legacy 形态。
+/// ① @ 人：群聊 @ 用富文本标记 <code>&lt;qqbot-at-user id=…/&gt;</code>（旧 <code>&lt;@openid&gt;</code> 即将弃用），且带 @ 的正文必须走 markdown（msg_type=2），纯文本里只会显示成字符。
 /// ② 引用回复：message_reference 与 markdown 互斥，同时给必须说清楚，不能悄悄丢一个。
 /// ③ 语音条：官方 file_type=3 认 silk / wav / mp3 / flac，别的格式会掉成文件卡片；ffmpeg 只能解码不能编码，所以没配编码器就只能明确拒绝。
 /// ④ 「正在输入」帧：msg_type=6 也占被动回复额度，不限帧会把 4~5 次窗口吃光。
@@ -29,7 +28,7 @@ static class QQSendPolish
 
     /// <summary>把 openid 列表拼成 @ 标记追加到正文尾部；style=new 用新式标签，其余走 legacy；
     /// openid 写 all/全体/所有人 时拼 @全体成员标记</summary>
-    public static string AppendAtMarkers(string text, List<string> openids, string style = "legacy")
+    public static string AppendAtMarkers(string text, List<string> openids, string style = "new")
     {
         string body = text ?? "";
         bool useNew = string.Equals(style, "new", StringComparison.OrdinalIgnoreCase);

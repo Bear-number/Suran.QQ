@@ -47,8 +47,8 @@ internal sealed class QQConfigFields
 
     static readonly List<(string Value, string Label, bool Enabled)> AtStyleOptions = new()
     {
-        ("legacy", "legacy：<@openid>（默认）", true),
-        ("new", "new：<qqbot-at-user id=… />", true),
+        ("new", "new：<qqbot-at-user id=… />（默认）", true),
+        ("legacy", "legacy：<@openid>（即将弃用）", true),
     };
 
     static readonly List<(string Value, string Label, bool Enabled)> ConflictOptions = new()
@@ -236,7 +236,7 @@ internal sealed class QQConfigFields
                 + "默认关：不在会话里主动插话。");
 
             LabeledSelect(b, ref i, cfg.AtMarkupStyle, v => cfg.AtMarkupStyle = v, AtStyleOptions);
-            Hint(b, ref i, "发送 @ 时用的标记形态。部分环境会把 new 形态当纯文本，默认 legacy 更稳。");
+            Hint(b, ref i, "发送 @ 时用的标记形态。默认 new 是官方现行格式；legacy 旧协议即将弃用，仅在老环境 @ 不出来时才切。");
 
             Switch(b, ref i, "含 @ 强制 markdown", cfg.AtForceMarkdown, v => cfg.AtForceMarkdown = v);
             Hint(b, ref i, "开：正文里出现 @ 标记就自动按 markdown 发；关：可能显示成原始标记。");
