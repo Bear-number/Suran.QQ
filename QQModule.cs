@@ -155,7 +155,7 @@ public partial class QQModule(
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
                 + "\n· 单聊想让用户点选下一句 → 给 QQSend/QQSendText 加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）；走流式就最后发 inputState=\"20\" 带上它"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
-                + "表情照收信里的写法回写，如 [（表情: 76）赞]，发出时转成表情字符。"
+                + "表情直接写 Unicode 表情（👍😂🥰），照收信里的 [（表情: 76）赞] 回写也会转成表情字符。"
                 + "按钮/引用/markdown 三者互斥：带按钮就是 markdown，引用会被丢掉；要引用就别带按钮和 markdown。"
                 + "按钮简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}]，多行给二维数组，每行 ≤5 个、最多 5 行。"
                 + "自定义按钮需要「内邀」权限，没开通时按钮不渲染；那就改用开放平台申请到的按钮模版，传 keyboardId。"
@@ -1773,7 +1773,7 @@ public partial class QQModule(
         + "eventId 用事件通知里给出的 event_id 做被动回复；"
         + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）；"
         + "suggestPrompts 单聊可给自动建议（竖线分隔，最多 3 条、每条 ≤20 字）；"
-        + "表情照收信里的写法回写，如 [（表情: 76）赞]，发出时转成表情字符")]
+        + "表情直接写 Unicode 表情（👍😂🥰），照收信里的 [（表情: 76）赞] 回写也会转成表情字符")]
     public async Task QQSendText(string targetId, string text, string targetType = "group", string markdown = "", string keyboardJson = "",
         string atOpenids = "", string quoteMessageId = "", string keyboardId = "", string eventId = "", bool isWakeup = false, string suggestPrompts = "")
     {
