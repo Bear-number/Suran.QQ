@@ -128,7 +128,7 @@ public partial class QQModule(
         - 先给对方「正在输入」→ `<QQTypingNotify>`，它也占被动回复额度（默认最多 3 帧，别连发）
         - 连不上、收不到事件、主动发被拒 → 先跑 `<QQEnv/>` 自检；问「现在能不能主动推」用 `<QQGroupBotState>`
         - 手里只有 openid 想查昵称/头像 → `<QQUserInfo>`；想读群公告或入群须知 → `<QQGroupAnnounces>`
-        - 想看某个群或私聊最近的聊天记录（含自己发的，带真实 msg_id）→ `<QQRecentMessages targetId="..." targetType="group|private"/>`
+        - 想看某个群或私聊最近的聊天记录（含自己发的，每条带短消息ID）→ `<QQRecentMessages targetId="..." targetType="group|private"/>`
         - 格式：纯文本最稳；要按钮或 markdown 才切，带上按钮或 markdown 就会丢掉引用
         - 群聊里点指令按钮只会把指令内容填进输入框，要用户自己按发送；这时先用 `<QQSendText>` 说明一句
 
@@ -1580,7 +1580,7 @@ public partial class QQModule(
     [Description("把当前这轮的回复正文发到 QQ官方（收信注入后的默认出口）。targetType=group 传 group_openid，private 传 user_openid。"
         + "要带按钮就加 keyboardJson：[{\"label\":\"选项A\",\"data\":\"a\"}] 这种简化写法即可，正文会自动转成 markdown + keyboard；"
         + "自定义按钮在部分情况下不显示，那就改传开放平台申请到的按钮模版 keyboardId。"
-        + "要引用着回复，quoteMessageId 填 \"last\"（引用本会话刚收到的那条）或真实 message id；"
+        + "要引用着回复，quoteMessageId 填 \"last\"（引用本会话刚收到的那条）或 QQRecentMessages 显示的短消息ID / 真实 message id；"
         + "带了按钮/markdown 时引用会被平台互斥规则丢掉，想引用就别带按钮；"
         + "单聊可加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）给用户点选下一句")]
     public async Task QQSend(XmlExecutorContext ctx, string targetId, string targetType = "group",
@@ -1701,7 +1701,7 @@ public partial class QQModule(
             }
             return lastInboundMessageId.TryGetValue(key, out string cached) ? cached : "";
         }
-        return id;
+        return ResolveShortMessageId(isGroup, targetId.Trim(), id);
     }
 
     bool IsGroupTarget(string targetType, out string error)
@@ -1773,7 +1773,7 @@ public partial class QQModule(
         + "要带按钮就给 keyboardJson：按钮数组简化写法 [{\"label\":\"选项A\",\"data\":\"a\"}] 就行，会自动转成 markdown+keyboard；"
         + "只给 keyboardJson 不给 markdown 时，正文会自动按 markdown 发，不会报错；markdown 与引用同时给会自动丢掉引用。"
         + "自定义按钮不显示时改用开放平台申请到的按钮模版：传 keyboardId。"
-        + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填真实 message id；"
+        + "quoteMessageId 填 \"last\" 可引用本会话刚收到的那条，或填 QQRecentMessages 显示的短消息ID / 真实 message id；"
         + "eventId 用事件通知里给出的 event_id 做被动回复；"
         + "wakeup=true 发单聊互动召回消息（不占 msg_id，30 天内 4 个周期各一条）；"
         + "suggestPrompts 单聊可给自动建议（竖线分隔，最多 3 条、每条 ≤20 字）；"
@@ -2249,7 +2249,7 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("撤回一条自己发出去的消息。messageId 留空或填 last = 撤这个会话里最近发的那条；"
-        + "显示态 qqo-xxx 那种要先换成真实 id，否则平台报 40061001；官方撤回窗口只有 2 分钟")]
+        + "也可填 QQRecentMessages 显示的短消息ID；显示态 qqo-xxx 那种要先换成真实 id，否则平台报 40061001；官方撤回窗口只有 2 分钟")]
     public async Task QQRecall(string targetId, string messageId = "", string targetType = "group")
     {
         bool isGroup = IsGroupTarget(targetType, out string targetError);
@@ -2266,8 +2266,9 @@ public partial class QQModule(
         {
             throw new Exception("不知道要撤哪条：这个会话里没记录到自己发过的消息，请把发送时返回的 id 传进来");
         }
+        id = ResolveShortMessageId(isGroup, targetId.Trim(), id);
         await RequireRest().DeleteAsync(TargetPath(isGroup, targetId.Trim()) + "/messages/" + Uri.EscapeDataString(id), DestroyCancellationToken);
-        interactor.Poke("[QQ官方] 已撤回 " + id + "（官方撤回窗口只有 2 分钟）");
+        interactor.Poke("[QQ官方] 已撤回 " + ShortMessageId(id) + "（官方撤回窗口只有 2 分钟）");
     }
 
     [XmlFunction(FunctionMode.OneShot)]
