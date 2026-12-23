@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Alife.Foundation;
@@ -49,7 +50,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("查某个群或私聊最近 24 小时收到的消息（按时间从旧到新，每条带真实 msg_id，可用于引用回复、撤回、总结）。"
+    [Description("查某个群或私聊最近 24 小时的聊天记录（含自己发的，按时间从旧到新，每条带真实 msg_id，可用于引用回复、撤回、总结）。"
         + "targetType：group 传 group_openid，private 传 user_openid；count 1~50，默认 20；已落盘，重载后仍可查")]
     public async Task QQRecentMessages(string targetId, string targetType = "group", int count = 20)
     {
@@ -61,6 +62,12 @@ public partial class QQModule
         string target = Need(targetId, "targetId");
         int want = Math.Clamp(count, 1, 50);
         List<QQReceivedMessage> list = receivedMessages.Recent(MessagesFolder, isGroup, target, want);
+        List<QQReceivedMessage> sent = receivedMessages.Recent(SentMessagesFolder, isGroup, target, want);
+        if (sent.Count > 0)
+        {
+            list.AddRange(sent);
+            list = list.OrderBy(message => message.Time).TakeLast(want).ToList();
+        }
         string where = isGroup ? "群 " + target : "与 " + target + " 的私聊";
         if (list.Count == 0)
         {

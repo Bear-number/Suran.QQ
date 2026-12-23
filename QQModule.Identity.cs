@@ -87,7 +87,7 @@ public partial class QQModule
     string IdentityDocument()
     {
         StringBuilder text = new();
-        text.AppendLine("- 你在用的通道：QQ 官方机器人（收发都用 openid，不是 QQ 号也不是群号）");
+        text.AppendLine("- 你在用的 QQ官方：收发都用 openid，不是 QQ 号也不是群号");
         string owner = OwnerPromptLine();
         text.AppendLine(owner.Length > 0
             ? "- " + owner
@@ -114,7 +114,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("给某个 openid 绑 QQ 号或备注名（官方接口拿不到 QQ 号，只能人工给、等内邀字段，或与另一条 QQ 通道对撞）。"
+    [Description("给某个 openid 绑 QQ 号或备注名（接口拿不到 QQ 号，只能人工给或等内邀字段）。"
         + "传空串的那一项保持不动；改完立刻落盘")]
     public async Task QQBindIdentity(string openid, string qqNumber = "", string remark = "")
     {
@@ -132,7 +132,7 @@ public partial class QQModule
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("查某个用户的基本信息（昵称、头像、是否接收主动推送、union_openid）。10 QPS；"
-        + "用户与机器人没有好友关系时平台回 40184001。查到昵称会顺手写进通讯录")]
+        + "对方与你没有好友关系时平台回 40184001。查到昵称会顺手写进通讯录")]
     public async Task QQUserInfo(string userOpenid)
     {
         string openid = Need(userOpenid, "userOpenid");

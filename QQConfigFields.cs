@@ -206,8 +206,7 @@ internal sealed class QQConfigFields
                 + "支持 QQ 的 silk 格式；没装听觉模型或识别失败会自动跳过。默认关。");
 
             Switch(b, ref i, "视觉自动描述", cfg.InboundImageCaption, v => cfg.InboundImageCaption = v);
-            Hint(b, ref i, "开：图片额外让视觉模型描述一行（本地模型或在线 API 都行，取决于启用了哪个视觉插件；视频不额外描述）。"
-                + "不管开不开，图片和视频都会带上 URL 与 <AnalyseImage>/<AnalyzeVideo> 提示，模型自己决定要不要看。默认关。");
+            Hint(b, ref i, "开：图片额外让视觉模型描述一行（本地模型或在线 API 都行，取决于启用了哪个视觉插件；视频不额外描述）。默认关。");
 
             TextArea(b, ref i, "图片描述提示词", cfg.InboundImagePrompt,
                 v => cfg.InboundImagePrompt = v, "发给视觉模型的问题，留空用默认");

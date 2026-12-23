@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.Json;
 
 namespace Suran.QQ;
 
@@ -7,7 +10,7 @@ static class QQFaceName
 {
     static readonly Dictionary<string, string> Names = new()
     {
-        ["0"] = "惊讶", ["1"] = "撇嘴", ["2"] = "色", ["3"] = "发呆", ["4"] = "得意",
+        ["1"] = "撇嘴", ["2"] = "色", ["3"] = "发呆", ["4"] = "得意",
         ["5"] = "流泪", ["6"] = "害羞", ["7"] = "闭嘴", ["8"] = "睡", ["9"] = "大哭",
         ["10"] = "尴尬", ["11"] = "发怒", ["12"] = "调皮", ["13"] = "呲牙", ["14"] = "微笑",
         ["15"] = "难过", ["16"] = "酷", ["18"] = "抓狂", ["19"] = "吐", ["20"] = "偷笑",
@@ -51,5 +54,24 @@ static class QQFaceName
     public static string Name(string faceId)
     {
         return Names.TryGetValue(faceId, out string? name) ? name : "";
+    }
+
+    /// <summary>表情标签 ext 字段（base64 的 JSON）里的 text 描述，解不出来返回空字符串。</summary>
+    public static string ExtText(string extended)
+    {
+        if (extended.Length == 0)
+        {
+            return "";
+        }
+        try
+        {
+            string json = Encoding.UTF8.GetString(Convert.FromBase64String(extended));
+            using JsonDocument document = JsonDocument.Parse(json);
+            return QQJson.Text(document.RootElement, "text").Trim().TrimStart('/');
+        }
+        catch (Exception error) when (error is FormatException or JsonException)
+        {
+            return "";
+        }
     }
 }

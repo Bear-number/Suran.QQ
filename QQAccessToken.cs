@@ -20,7 +20,7 @@ public class QQAccessToken(QQConfig config, Action<string> logDetail)
     public static readonly TimeSpan RenewSafetyWindow = TimeSpan.FromSeconds(180);
 
     const string tokenPath = "/app/getAppAccessToken";
-    const string tokenUrlHelp = "确认 AppID/AppSecret 与 q.qq.com 后台「开发管理」里的一致；机器人被封禁或已删除会报 100007";
+    const string tokenUrlHelp = "确认 AppID/AppSecret 与 q.qq.com 后台「开发管理」里的一致；账号被封禁或已删除会报 100007";
 
     string currentToken = "";
     DateTime expireAtUtc = DateTime.MinValue;

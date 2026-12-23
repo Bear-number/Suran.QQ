@@ -24,12 +24,12 @@ public partial class QQModule
     static readonly string[] panelScopes = ["c2c", "group", "channel", "dm"];
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("列出机器人加入的 QQ 频道（guild）：频道 ID、名称、成员数、是否自己建的。注意频道与 QQ 群是两套东西")]
+    [Description("列出你加入的 QQ官方频道（guild）：频道 ID、名称、成员数、是否自己建的。注意频道与 QQ官方群是两套东西")]
     public async Task QQMyGuilds()
     {
         JsonElement body = await RequireRest().GetAsync("/users/@me/guilds", DestroyCancellationToken);
         List<JsonElement> guilds = QQJson.Array(body, "guilds").ToList();
-        List<string> lines = new() { "机器人加入的频道 " + guilds.Count.ToString(CultureInfo.InvariantCulture) + " 个" };
+        List<string> lines = new() { "已加入的频道 " + guilds.Count.ToString(CultureInfo.InvariantCulture) + " 个" };
         foreach (JsonElement guild in guilds)
         {
             lines.Add("- " + QQJson.Text(guild, "name", "（无名）") + " | guild_id=" + QQJson.Text(guild, "id")

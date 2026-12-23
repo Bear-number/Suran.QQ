@@ -233,7 +233,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("查机器人当前在这个频道拿到了哪些 API 接口权限。50 QPS")]
+    [Description("查当前在这个频道有哪些 API 接口权限。50 QPS")]
     public async Task QQGuildApiPermissions(string guildId)
     {
         string json = await InvokeAsync("GET",
@@ -344,7 +344,7 @@ public partial class QQModule
     // ── 音频 ───────────────────────────────────────────────────
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("上麦（机器人进入子频道语音）或下麦。op=on 上麦，op=off 下麦。50 QPS")]
+    [Description("上麦（进入子频道语音）或下麦。op=on 上麦，op=off 下麦。50 QPS")]
     public async Task QQChannelMic(string channelId, string op = "on")
     {
         bool on = op.Trim().ToLowerInvariant() != "off";
@@ -524,7 +524,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("撤回子频道里的一条消息（只能撤机器人自己发的）。")]
+    [Description("撤回子频道里的一条消息（只能撤自己发的）。")]
     public async Task QQChannelRecall(string channelId, string messageId)
     {
         string json = await InvokeAsync("DELETE",
@@ -537,7 +537,7 @@ public partial class QQModule
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("和同一个频道里的成员创建私信会话，返回私信频道的 guild_id 与 channel_id，之后用 QQDirectMessageSend 发消息。"
-        + "机器人与用户必须有共同频道")]
+        + "你与对方必须有共同频道")]
     public async Task QQDirectMessageCreate(string guildId, string userId)
     {
         string json = await InvokeAsync("POST", "/users/@me/dms", new JsonObject
@@ -550,7 +550,7 @@ public partial class QQModule
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("往频道私信发一条文本（guildId 传创建私信会话时返回的那个）。"
-        + "主动消息每个机器人每天对一人 2 条、累计 200 条；被动回复没有条数限制")]
+        + "主动消息每天对一人 2 条、累计 200 条；被动回复没有条数限制")]
     public async Task QQDirectMessageSend(string guildId, string text, string messageId = "")
     {
         string content = (text ?? "").Trim();
@@ -569,7 +569,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("撤回机器人自己发的频道私信。私域机器人才能用")]
+    [Description("撤回自己发的频道私信。需要私域权限")]
     public async Task QQDirectMessageRecall(string guildId, string messageId)
     {
         string json = await InvokeAsync("DELETE",

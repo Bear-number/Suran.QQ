@@ -40,7 +40,7 @@ public partial class QQModule
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("上传一张本地图片当 markdown 素材，返回可以直接写进 markdown 的 qqbot-media:// 引用与 image_id。"
-        + "限制：png/jpeg/gif/webp、单张 ≤10MB、每个机器人最多 100 张（用 QQDeleteMarkdownImage 释放）、自最后一次被引用起 90 天内有效。"
+        + "限制：png/jpeg/gif/webp、单张 ≤10MB、每个号最多 100 张（用 QQDeleteMarkdownImage 释放）、自最后一次被引用起 90 天内有效。"
         + "markdown 里写法：![说明 #宽px #高px](qqbot-media://image/v1/…)")]
     public async Task QQUploadMarkdownImage(string localPath)
     {
@@ -171,7 +171,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("列当前机器人手里有效的素材图片（按上传时间倒序，游标翻页），返回 image_id、qqbot-media:// 引用、过期时间。"
+    [Description("列当前手里有效的素材图片（按上传时间倒序，游标翻页），返回 image_id、qqbot-media:// 引用、过期时间。"
         + "响应里的 preview_url 是短时效的临时预览链接，别存下来当永久地址用")]
     public async Task QQMarkdownImages(string cursor = "")
     {
@@ -820,7 +820,7 @@ public partial class QQModule
 
             // 最后按文件发：原图还在，点开就能看
             await SendMediaFileAsync(isGroup, target, 4, original);
-            interactor.Poke("[QQ官方机器人] 动图按图片发不出去，已降级成文件发出：" + Path.GetFileName(original));
+            interactor.Poke("[QQ官方] 动图按图片发不出去，已降级成文件发出：" + Path.GetFileName(original));
         }
         finally
         {

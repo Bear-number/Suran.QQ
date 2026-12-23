@@ -266,7 +266,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("审批一条入群申请：approve 通过、decline 拒绝（可带拒绝理由、可同时拉黑）。机器人得是群管理员。60 QPM")]
+    [Description("审批一条入群申请：approve 通过、decline 拒绝（可带拒绝理由、可同时拉黑）。你得是群管理员。60 QPM")]
     public async Task QQGroupApproveJoinRequest(string groupOpenid, string memberOpenid, string joinRequestId, bool approve = true, string rejectReason = "", bool addToBlacklist = false)
     {
         string op = approve ? "approve" : "decline";
@@ -808,7 +808,7 @@ public partial class QQModule
             DetailLog("按钮点击被策略拦下：" + reason + "｜data=" + data + "｜user=" + senderId);
             if (Configuration.ButtonNotifyOnLimit)
             {
-                interactor.Poke("[QQ按钮] " + (senderId.Length > 0 ? senderId + " 的点击" : "有人的点击")
+                interactor.Poke("[QQ官方按钮] " + (senderId.Length > 0 ? senderId + " 的点击" : "有人的点击")
                     + "被策略拦下：" + reason + "（data=" + data + "），这条没有转给模型。");
             }
             if (Configuration.ButtonNotifyUserOnLimit && Configuration.ButtonLimitNotifyText.Trim().Length > 0)

@@ -300,8 +300,7 @@ public class QQIdentityStore(string folder, Action<string> logDetail)
         {
             "通讯录：" + people.Count.ToString(CultureInfo.InvariantCulture) + " 人（其中带 QQ 号 "
             + BoundAccountCount.ToString(CultureInfo.InvariantCulture) + " 个）、群名 "
-            + groupNames.Count.ToString(CultureInfo.InvariantCulture) + " 个；对撞源 "
-            + (File.Exists(PathOfPeers) ? PathOfPeers : "（没有 qq_peers.txt，QQ号只能人工绑或等内邀字段）")
+            + groupNames.Count.ToString(CultureInfo.InvariantCulture) + " 个"
         };
         foreach ((string openid, Person person) in people
             .OrderBy(entry => entry.Value.UpdatedAt, StringComparer.Ordinal)

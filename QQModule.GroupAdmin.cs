@@ -23,7 +23,7 @@ public partial class QQModule
     const int whitelistMaxNumbers = 10000;
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("查机器人在某个群里的状态：自己的 member_openid、入群时间、角色、是否允许主动推送、收消息设置（all/only_mention/mention_and_context）、"
+    [Description("查自己在某个群里的状态：自己的 member_openid、入群时间、角色、是否允许主动推送、收消息设置（all/only_mention/mention_and_context）、"
         + "管理员权限项（踢人/撤回他人消息/@全体成员）及群主是否授权。"
         + "想知道「能不能主动发消息」「能不能 @全体成员」就问它，别等 40034105。30 QPS，白名单能力")]
     public async Task QQGroupBotState(string groupOpenid)
@@ -31,13 +31,13 @@ public partial class QQModule
         JsonElement state = await RequireRest().GetAsync(groupsPath + Uri.EscapeDataString(Need(groupOpenid, "groupOpenid")) + "/bot_state", DestroyCancellationToken);
         string permissions = string.Join("、", QQJson.Array(state, "admin_permissions")
             .Select(item => PermissionName(QQJson.Text(item, "permission")) + (QQJson.Flag(item, "group_authorized") ? "已授权" : "未授权")));
-        interactor.Poke("机器人在群 " + Need(groupOpenid, "groupOpenid") + " 内："
+        interactor.Poke("你在群 " + Need(groupOpenid, "groupOpenid") + " 内："
             + "\nmember_openid=" + QQJson.Text(state, "member_openid") + "，角色 " + QQJson.Text(state, "member_role", "?")
             + "\n可主动推送：" + (QQJson.Has(state, "allow_proactive_msg") ? (QQJson.Flag(state, "allow_proactive_msg") ? "是" : "否") : "接口没给")
             + "，收消息设置：" + QQJson.Text(state, "recv_msg_setting", "（没给）")
             + "\n入群时间：" + QQJson.Text(state, "joined_at", "?")
             + (permissions.Length > 0 ? "\n管理员权限：" + permissions : "\n管理员权限：接口没给（可能不是管理员）")
-            + "\n（recv_msg_setting 是后台「接收所有消息」那个开关的现值，mention_and_context 之外的值意味着群里非 @ 消息不会推给我们）");
+            + "\n（recv_msg_setting 是后台「接收所有消息」那个开关的现值，mention_and_context 之外的值意味着群里非 @ 消息不会推过来）");
     }
 
     /// <summary>管理员权限项英文 → 中文（bot_state 与群事件共用）</summary>
