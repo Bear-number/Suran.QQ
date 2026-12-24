@@ -1897,7 +1897,14 @@ public partial class QQModule(
             throw new Exception("text 是空的");
         }
         string generated = await SynthesizeSpeechAsync(say);
-        await QQSendMedia(targetId, "voice", generated, "", targetType);
+        try
+        {
+            await QQSendMedia(targetId, "voice", generated, "", targetType);
+        }
+        finally
+        {
+            try { File.Delete(generated); } catch { }
+        }
     }
 
     /// <summary>发带按钮的消息：按钮只能挂在 markdown 上，这里把「正文 + 简化按钮数组」一步包好，不用手拼平台结构。</summary>

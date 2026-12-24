@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Alife.Client.Components.Pages.CharacterWorkspacePage;
 using Alife.Framework;
 using AntDesign;
 using Microsoft.AspNetCore.Components;
@@ -237,6 +236,12 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
 
         b.OpenElement(i++, "div");
         b.AddAttribute(i++, "class", "br-hero-copy");
+        b.OpenElement(i++, "span");
+        b.AddAttribute(i++, "class", "br-badge");
+        b.AddAttribute(i++, "style", "margin-bottom:14px;");
+        b.AddContent(i++, "角色 · " + (Character?.Name ?? ""));
+        b.CloseElement();
+
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-kicker");
         b.AddContent(i++, "QQ OFFICIAL · WORKBENCH");

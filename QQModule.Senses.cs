@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using Alife.Function.Speech;
 
 namespace Suran.QQ;
 
@@ -49,12 +50,15 @@ public partial class QQModule
         {
             throw new Exception("当前语音合成不可用：宿主没注入语音模型");
         }
-        string? file = await speechModel.GenerateSpeechFileAsync(text);
-        if (string.IsNullOrWhiteSpace(file))
+        string audio = await speechModel.EncodeWaveBase64Async(text, CancellationToken.None);
+        byte[] bytes = Convert.FromBase64String(audio);
+        if (bytes.Length == 0)
         {
             throw new Exception("语音合成失败");
         }
-        return file!;
+        string path = Path.Combine(Path.GetTempPath(), $"suran_qq_voice_{Guid.NewGuid():N}.wav");
+        await File.WriteAllBytesAsync(path, bytes);
+        return path;
     }
 
     /// <summary>附件下载用的共享 client：收图/收语音是高频动作，每回新建要重做一次 TLS 握手。</summary>
