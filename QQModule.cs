@@ -135,8 +135,8 @@ public partial class QQModule(
         ### 表情库
         {表情库}
 
-        频道、入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
-        报标签不存在、参数缺失时，先输出对应的那一册（`<QQModule/>` 或 `<QQManage/>`）看准签名再重试。
+        频道与子频道相关（频道/子频道、成员、身份组、权限与禁言、频道消息/表态/精华/日程/论坛/私信），输出 `<QQChannel/>` 读文档；入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
+        报标签不存在或参数缺失时，先读对册再重试：发消息、媒体、撤回、找人、查群与最近消息读 `<QQModule/>`；群管理（禁言/踢人/黑名单/成员维护）、入群审批、面板菜单、原始端点 QQApi 读 `<QQManage/>`；频道与子频道读 `<QQChannel/>`。
         """;
 
     protected override Task OnAwake()
@@ -163,22 +163,32 @@ public partial class QQModule(
                 + "不要再去调 VisionService/AuditoryService 重复处理同一份附件。"
                 + "\n限制：被动回复群 60 分钟 5 次（你是群主/管理员时 50 次）、单聊 60 分钟 4 次（超了报 40034128），要接着说只能等对方再发或开「主动消息」；"
                 + "撤回只能撤自己发的、且 2 分钟内；qqo-xxx 显示态 id 不能直接拿去撤。"
-                + "\n群管理（禁言/踢人/黑名单/入群审批）、频道与子频道、指令面板与快捷菜单、没封装的端点，在 `<" + QQDocBook.ManageName + "/>`。"
+                + "\n群管理（禁言/踢人/黑名单/入群审批）、指令面板与快捷菜单、没封装的端点，在 `<" + QQDocBook.ManageName + "/>`；频道与子频道在 `<" + QQDocBook.ChannelName + "/>`。"
                 + "连不上、收不到事件先跑 QQEnv。",
             Functions = all.Functions.FindAll(function => QQDocBook.IsCore(function.Name))
         };
         XmlHandler manage = new(QQDocBook.ManageName)
         {
-            Description = "管 QQ官方群和频道时用：禁言、踢人、黑名单、入群审批策略、群成员维护、"
-                + "频道与子频道、角色权限、日程、帖子、指令面板与快捷菜单、没封装的原始端点。",
-            Explanation = "群用 group_openid，频道用 guild_id + channel_id，两者不是一回事。"
-                + "踢人、拉黑、频道踢人、改频道权限要先在配置里打开「高风险群管理」；单人禁言（可随时解除）、加群审批、只读查询不受限，"
+            Description = "管 QQ官方群时用：禁言、踢人、黑名单、入群审批策略、群成员维护、"
+                + "指令面板与快捷菜单、没封装的原始端点。",
+            Explanation = "群用 group_openid。"
+                + "踢人、拉黑要先在配置里打开「高风险群管理」；单人禁言（可随时解除）、加群审批、只读查询不受限，"
                 + "敏感操作还认配置里的白名单（群主/管理员照常放行）。"
                 + "\n入群审批：先建策略再给策略加白名单，最后执行；改完策略要重新执行才生效。"
                 + "\n面板与菜单是给「指令按钮」用的自定义界面，改完要点一次更新才推到平台。"
                 + "没封装成工具的端点（频道 ark、群文件、部分白名单能力）用 QQApi：method + 文档相对 path + JSON body。"
-                + "\n发消息、发媒体、找人、查群在 `<QQModule/>`。",
-            Functions = all.Functions.FindAll(function => QQDocBook.IsCore(function.Name) == false)
+                + "\n发消息、发媒体、找人、查群在 `<QQModule/>`；频道与子频道在 `<" + QQDocBook.ChannelName + "/>`。",
+            Functions = all.Functions.FindAll(function => QQDocBook.IsCore(function.Name) == false && QQDocBook.IsChannel(function.Name) == false)
+        };
+        XmlHandler channel = new(QQDocBook.ChannelName)
+        {
+            Description = "玩 QQ官方频道与子频道时用：频道/子频道、成员与身份组、权限与禁言、"
+                + "频道消息与表态、精华/日程/语音/论坛帖子、频道私信。",
+            Explanation = "频道用 guild_id，子频道用 channel_id，和群的 group_openid 不是一套；纯群聊用途的 bot 可能没有频道接口权限。"
+                + "频道消息不进 Alife 会话，先 QQMyGuilds / QQGuildChannels 拿 id。"
+                + "频道踢人、改频道权限要先在配置里打开「高风险群管理」并过白名单；频道操作查不到角色，白名单留空会直接拒绝。"
+                + "\n发消息、发媒体、找人、查群在 `<QQModule/>`；群管理与入群审批、指令面板与快捷菜单、原始端点在 `<QQManage/>`。",
+            Functions = all.Functions.FindAll(function => QQDocBook.IsChannel(function.Name))
         };
         // 默认关 = 文档不常驻：只登记函数，模型输出 <QQModule/> 时才把整册文档给它；打开就是第一册常驻。
         bool resident = Configuration?.DocumentAlwaysResident ?? false;
@@ -188,11 +198,15 @@ public partial class QQModule(
         functionCaller.RegisterHandler(manage,
             DocumentMode.None,
             cancellationToken: DestroyCancellationToken);
+        functionCaller.RegisterHandler(channel,
+            DocumentMode.None,
+            cancellationToken: DestroyCancellationToken);
         if (!resident)
         {
             DocumentEntry.Attach(functionCaller, handler, text => interactor.Poke(text), DestroyCancellationToken);
         }
         DocumentEntry.Attach(functionCaller, manage, text => interactor.Poke(text), DestroyCancellationToken);
+        DocumentEntry.Attach(functionCaller, channel, text => interactor.Poke(text), DestroyCancellationToken);
 
         InjectCommonPrompt();
         return Task.CompletedTask;
