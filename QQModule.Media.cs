@@ -25,7 +25,7 @@ namespace Suran.QQ;
 /// </summary>
 public partial class QQModule
 {
-    const long chunkSoftLimitBytes = 6 * 1024 * 1024;
+    const long binaryDirectLimitBytes = 5 * 1024 * 1024;
     const long hardLimitBytes = 200L * 1024 * 1024;
     const long md5HeadBytes = 10002432;
     const long materialImageMaxBytes = 10L * 1024 * 1024;
@@ -142,7 +142,7 @@ public partial class QQModule
         return Path.GetExtension(clean).ToLowerInvariant() switch
         {
             ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp" or ".bmp" => "image",
-            ".mp4" or ".mov" or ".m4v" or ".avi" or ".mkv" => "video",
+            ".mp4" => "video",
             ".silk" or ".slk" or ".sil" or ".mp3" or ".wav" or ".flac" or ".ogg" or ".amr" => "voice",
             _ => "file"
         };
@@ -238,7 +238,7 @@ public partial class QQModule
         {
             throw new Exception("超过平台硬限制 200MB（" + (file.Length / 1024.0 / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + "MB）");
         }
-        if (file.Length <= chunkSoftLimitBytes)
+        if (file.Length <= binaryDirectLimitBytes)
         {
             JsonObject simple = new()
             {
@@ -318,13 +318,19 @@ public partial class QQModule
                 ["md5"] = etag.Length > 0 ? etag : HashHex(MD5.Create(), chunk)
             }, DestroyCancellationToken);
         }
-        JsonElement merged = await RequireRest().PostAsync(MediaFilesPath(isGroup, openid), new JsonObject
+        JsonObject merge = new()
         {
             ["file_type"] = fileType,
             ["upload_id"] = uploadId,
             ["url"] = "",
             ["srv_send_msg"] = false
-        }, DestroyCancellationToken);
+        };
+        // 合并同样要带 file_name（语音除外，规则同小文件分支）
+        if (fileType != 3)
+        {
+            merge["file_name"] = file.Name;
+        }
+        JsonElement merged = await RequireRest().PostAsync(MediaFilesPath(isGroup, openid), merge, DestroyCancellationToken);
         return RequireFileInfo(merged);
     }
 

@@ -135,7 +135,7 @@ public partial class QQModule(
         ### 表情库
         {表情库}
 
-        频道与子频道相关（频道/子频道、成员、身份组、权限与禁言、频道消息/表态/精华/日程/论坛/私信），输出 `<QQChannel/>` 读文档；入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
+        频道与子频道相关（频道/子频道、成员、身份组、权限与禁言、频道消息/表态/精华/论坛/私信），输出 `<QQChannel/>` 读文档；入群审批策略、指令面板、快捷菜单、未封装的原始 API，输出 `<QQManage/>` 读文档。
         报标签不存在或参数缺失时，先读对册再重试：发消息、媒体、撤回、找人、查群与最近消息读 `<QQModule/>`；群管理（禁言/踢人/黑名单/成员维护）、入群审批、面板菜单、原始端点 QQApi 读 `<QQManage/>`；频道与子频道读 `<QQChannel/>`。
         """;
 
@@ -183,7 +183,7 @@ public partial class QQModule(
         XmlHandler channel = new(QQDocBook.ChannelName)
         {
             Description = "玩 QQ官方频道与子频道时用：频道/子频道、成员与身份组、权限与禁言、"
-                + "频道消息与表态、精华/日程/语音/论坛帖子、频道私信。",
+                + "频道消息与表态、精华/语音/论坛帖子、频道私信。",
             Explanation = "频道用 guild_id，子频道用 channel_id，和群的 group_openid 不是一套；纯群聊用途的 bot 可能没有频道接口权限。"
                 + "频道消息不进 Alife 会话，先 QQMyGuilds / QQGuildChannels 拿 id。"
                 + "频道踢人、改频道权限要先在配置里打开「高风险群管理」并过白名单；频道操作查不到角色，白名单留空会直接拒绝。"
@@ -658,6 +658,12 @@ public partial class QQModule(
         }
         string body = QQJson.Text(data, "content");
         long messageType = QQJson.Integer(data, "message_type");
+        bool nudgeToBot = false;
+        if (messageType == 104)
+        {
+            nudgeToBot = NudgeTargetsBot(data, isGroup);
+            body = DescribeNudge(data, isGroup);
+        }
         if (messageType == 3)
         {
             body = DescribeArkCard(data);
@@ -741,8 +747,8 @@ public partial class QQModule(
             : "[QQ官方私聊消息(" + targetId + ")]";
         string line = speaker + ":" + body + quoted + attachmentText;
 
-        // 是否立刻注入、丢弃还是进缓存，交给「群监听 / 缓存防抖」那一层决定
-        bool mentioned = IsMentioned(data, isGroup, targetId);
+        // 是否立刻注入、丢弃还是进缓存，交给「群监听 / 缓存防抖」那一层决定；戳机器人自己也算叫到它
+        bool mentioned = nudgeToBot || IsMentioned(data, isGroup, targetId);
         if (isGroup)
         {
             // 双副本宽限：全量消息与 @ 副本同时到达时，全量这份等一会儿，发现 @ 副本已注入就丢掉
@@ -1051,6 +1057,56 @@ public partial class QQModule(
             return prompt.Length > 0 ? "[卡片] " + prompt : "[卡片]";
         }
         return "[卡片: " + string.Join(" - ", parts) + "]";
+    }
+
+    /// <summary>戳一戳（message_type=104 + nudge）拼成一行：[戳一戳] 小华 → 机器人123（戳一戳）。</summary>
+    static string DescribeNudge(JsonElement data, bool isGroup)
+    {
+        if (data.TryGetProperty("nudge", out JsonElement nudge) == false || nudge.ValueKind != JsonValueKind.Object)
+        {
+            string raw = QQJson.Text(data, "content").Trim();
+            return raw.Length > 0 ? "[戳一戳] " + raw : "[戳一戳]";
+        }
+        string from = NudgeName(nudge, "from", isGroup);
+        string to = NudgeName(nudge, "to", isGroup);
+        string action = QQJson.Text(nudge, "action").Trim();
+        if (from.Length == 0 && to.Length == 0)
+        {
+            string raw = QQJson.Text(data, "content").Trim();
+            return raw.Length > 0 ? "[戳一戳] " + raw : "[戳一戳]";
+        }
+        string line = "[戳一戳] " + (from.Length > 0 ? from : "某人") + " → " + (to.Length > 0 ? to : "某人");
+        return action.Length > 0 ? line + "（" + action + "）" : line;
+    }
+
+    static string NudgeName(JsonElement nudge, string side, bool isGroup)
+    {
+        if (nudge.TryGetProperty(side, out JsonElement user) == false || user.ValueKind != JsonValueKind.Object)
+        {
+            return "";
+        }
+        string name = isGroup ? QQJson.Text(user, "member_nickname").Trim() : "";
+        if (name.Length == 0) name = QQJson.Text(user, "username").Trim();
+        if (name.Length == 0 && QQJson.Flag(user, "bot")) name = "机器人";
+        if (name.Length == 0) name = QQJson.Text(user, "member_openid").Trim();
+        if (name.Length == 0) name = QQJson.Text(user, "user_openid").Trim();
+        if (name.Length == 0) name = QQJson.Text(user, "id").Trim();
+        return name;
+    }
+
+    /// <summary>戳一戳是不是冲着机器人自己来：单聊一定是；群聊看 nudge.to 的 is_you 或 bot。</summary>
+    static bool NudgeTargetsBot(JsonElement data, bool isGroup)
+    {
+        if (isGroup == false)
+        {
+            return true;
+        }
+        if (data.TryGetProperty("nudge", out JsonElement nudge) == false || nudge.ValueKind != JsonValueKind.Object
+            || nudge.TryGetProperty("to", out JsonElement to) == false || to.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+        return QQJson.Flag(to, "is_you") || QQJson.Flag(to, "bot");
     }
 
     static string ReadArkField(JsonElement fields, string name)
@@ -1632,7 +1688,7 @@ public partial class QQModule(
         else if (keyboardJson.Trim().Length > 0)
         {
             // 按钮只能挂在 markdown 上：正文原样当 markdown，再把按钮补进去
-            KeyboardPlan plan = BuildKeyboard(keyboardJson.Trim(), out string keyboardProblem);
+            KeyboardPlan plan = BuildKeyboard(keyboardJson.Trim(), isGroup, out string keyboardProblem);
             if (plan == null)
             {
                 interactor.Poke("[QQ官方] 按钮结构不合法，这条没发出去：" + keyboardProblem);
@@ -1852,7 +1908,7 @@ public partial class QQModule(
             }
             else if (keyboardJson.Trim().Length > 0)
             {
-                KeyboardPlan plan = BuildKeyboard(keyboardJson.Trim(), out string keyboardProblem);
+                KeyboardPlan plan = BuildKeyboard(keyboardJson.Trim(), isGroup, out string keyboardProblem);
                 if (plan == null)
                 {
                     throw new Exception("键盘结构不合法：" + keyboardProblem);
@@ -2070,7 +2126,7 @@ public partial class QQModule(
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("上传本地文件并发到 QQ官方。mediaType：image 图片 / video 视频 / voice 语音（平台直接认 silk、wav、mp3、flac，其它格式自动转 silk） / file 文件；留空按扩展名自动判断。"
+    [Description("上传本地文件并发到 QQ官方。mediaType：image 图片 / video 视频 / voice 语音（平台直接认 silk、wav、mp3，其它格式自动转 silk） / file 文件；留空按扩展名自动判断。"
         + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>6MB 走分片）；"
         + "localPath 也可以填表情库名字：分类文件夹名随机发一张，单个表情名发那一张")]
     public async Task QQSendMedia(string targetId, string mediaType = "", string localPath = "", string url = "", string targetType = "group")
@@ -2125,15 +2181,21 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("单聊打字机效果（流式，C2C 专用，50 QPS）。第一段不传 streamMsgId，之后每段都要带上上一次返回的 id；"
-        + "inputState=1 生成中、10 结束、20 消息发送完成；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖。"
+        + "inputState=1 生成中、10 结束、11 自动建议生成中、20 消息发送完成；index 从 0 递增；mode=append 追加、replace 用全量正文覆盖；"
+        + "contentType 可选 text（默认）或 markdown；"
         + "带自动建议（suggestPrompts，竖线分隔，最多 3 条、每条 ≤20 字）时收尾帧传 inputState=20、text 留空并带上它（不能发 10）；"
-        + "msgId 留空就挂本会话最近收到的那条，填 last 也行；只有走互动事件回填时才用 eventId")]
-    public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "", string suggestPrompts = "")
+        + "msgId 留空就挂本会话最近收到的那条，填 last 也行；只有走互动事件回填时才用 eventId；isWakeup=true 发单聊互动召回消息（不校验 msg_id/event_id 有效期）")]
+    public async Task QQStreamText(string userOpenid, string text, string streamMsgId = "", int index = 0, int inputState = 1, string mode = "append", string msgId = "", string eventId = "", string suggestPrompts = "", string contentType = "text", bool isWakeup = false)
     {
         bool wantsSuggest = suggestPrompts.Trim().Length > 0;
         if (wantsSuggest && inputState != 20)
         {
             throw new Exception("带自动建议时收尾帧要传 inputState=20（平台规定带自动建议不能发 10）：正文分片照常 inputState=1，最后再发一帧 inputState=20、text 留空、带上 suggestPrompts");
+        }
+        string format = contentType.Trim().ToLowerInvariant();
+        if (format is not ("text" or "markdown"))
+        {
+            throw new Exception("contentType 只认 text 或 markdown，你给的是「" + contentType + "」");
         }
         string user = Need(userOpenid, "userOpenid");
         text = ReplaceFaceShortcuts(text);
@@ -2143,16 +2205,16 @@ public partial class QQModule(
         {
             resolvedMsgId = PassiveMessageId(false, user);
         }
-        if (resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
+        if (isWakeup == false && resolvedMsgId.Length == 0 && eventId.Trim().Length == 0)
         {
             throw new Exception("流式消息也要挂在一次对话上：msg_id 与 event_id 至少给一个（超窗口平台会拒）");
         }
         JsonObject payload = new()
         {
-            ["content_type"] = "text",
+            ["content_type"] = format,
             ["content_raw"] = text,
             ["input_mode"] = mode.Trim().Length > 0 ? mode.Trim().ToLowerInvariant() : "append",
-            ["input_state"] = inputState is 10 or 20 ? inputState : 1,
+            ["input_state"] = inputState is 1 or 10 or 11 or 20 ? inputState : 1,
             ["index"] = Math.Max(0, index)
         };
         if (streamMsgId.Trim().Length > 0)
@@ -2166,6 +2228,10 @@ public partial class QQModule(
         if (eventId.Trim().Length > 0)
         {
             payload["event_id"] = eventId.Trim();
+        }
+        if (isWakeup)
+        {
+            payload["is_wakeup"] = true;
         }
         if (wantsSuggest)
         {
@@ -2184,7 +2250,7 @@ public partial class QQModule(
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("给对方一个「正在输入」状态提示（C2C 专用，msg_type=6）。seconds 是提示持续秒数。"
+    [Description("给对方一个「正在输入」状态提示（C2C 专用，msg_type=6）。seconds 是提示持续秒数（1~60）。"
         + "注意这一帧也占被动回复额度，所以每个会话有帧数上限（配置「提示·输入状态帧数上限」，默认 3，填 0 等于不发）")]
     public async Task QQTypingNotify(string userOpenid, int seconds = 3)
     {
@@ -2200,7 +2266,7 @@ public partial class QQModule(
         JsonObject payload = new()
         {
             ["msg_type"] = 6,
-            ["input_notify"] = new JsonObject { ["input_type"] = 1, ["input_second"] = Math.Clamp(seconds, 1, 10) }
+            ["input_notify"] = new JsonObject { ["input_type"] = 1, ["input_second"] = Math.Clamp(seconds, 1, 60) }
         };
         string passiveId = PassiveMessageId(false, user);
         if (passiveId.Length > 0)
@@ -2209,7 +2275,7 @@ public partial class QQModule(
             payload["msg_seq"] = NextMessageSeq(passiveId);
         }
         await RequireRest().PostAsync(usersPath + Uri.EscapeDataString(user) + "/messages", payload, DestroyCancellationToken);
-        Receipt("已发出输入状态提示 " + Math.Clamp(seconds, 1, 10).ToString(CultureInfo.InvariantCulture) + " 秒，"
+        Receipt("已发出输入状态提示 " + Math.Clamp(seconds, 1, 60).ToString(CultureInfo.InvariantCulture) + " 秒，"
             + QQSendPolish.DescribeFrames(typingFrames[key], Configuration.TypingMaxFrames));
     }
 

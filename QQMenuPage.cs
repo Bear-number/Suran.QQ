@@ -531,7 +531,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.OpenElement(seq++, "div");
         b.AddAttribute(seq++, "class", "gs-hint2");
         b.AddContent(seq++, "这里的开关只对本次运行有效：停掉后这个群的消息只留背景缓存，"
-            + "等下次被 @ 或唤醒词命中再开始收。");
+            + "等下次被 @、戳一戳机器人或唤醒词命中再开始收。");
         b.CloseElement();
     }
 

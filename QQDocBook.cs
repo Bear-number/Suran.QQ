@@ -42,8 +42,8 @@ static class QQDocBook
         // 权限与禁言
         "QQChannelPermission", "QQUpdateChannelPermission", "QQChannelRolePermission", "QQUpdateChannelRolePermission",
         "QQGuildApiPermissions", "QQRequestApiPermission", "QQGuildMuteMember", "QQGuildMuteAll",
-        // 精华、日程、语音、论坛帖子
-        "QQChannelPins", "QQChannelPin", "QQChannelSchedules", "QQCreateSchedule", "QQUpdateSchedule", "QQDeleteSchedule",
+        // 精华、语音、论坛帖子
+        "QQChannelPins", "QQChannelPin",
         "QQChannelMic", "QQChannelThreads", "QQChannelThread", "QQUpdateThread", "QQDeleteThread",
         "QQThreadPosts", "QQCreateThreadPost", "QQDeleteThreadPost",
         // 频道消息、表态、私信

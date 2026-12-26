@@ -12,7 +12,7 @@ namespace Suran.QQ;
 
 /// <summary>
 /// 频道侧接口的专用封装：成员、身份组、子频道权限、API 权限、精华/置顶、
-/// 日程、音频、论坛帖子、消息列表、表态。
+/// 音频、论坛帖子、消息列表、表态。
 ///
 /// 文档索引（autogen）里没有这些老接口，但平台一直能用；这里按 botgo / botpy 的路径逐个包上，
 /// 参数多的接口留一个 JSON 透传口，避免为了一个新字段就发一次插件版本。
@@ -282,63 +282,6 @@ public partial class QQModule
             "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId"))
             + "/pins/" + Uri.EscapeDataString(Need(messageId, "messageId")));
         PokeJson((add ? "已设为精华：" : "已移出精华：") + messageId.Trim(), json);
-    }
-
-    // ── 日程 ───────────────────────────────────────────────────
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("查子频道的日程列表，since 传秒级时间戳只取之后的。50 QPS")]
-    public async Task QQChannelSchedules(string channelId, string since = "")
-    {
-        string json = await InvokeAsync("GET",
-            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId")) + "/schedules" + Query(("since", since)));
-        PokeJson("子频道 " + channelId.Trim() + " 的日程", json);
-    }
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("在子频道建日程。start/end 是秒级时间戳字符串；jumpChannelId 是点进去跳转的子频道；"
-        + "复杂字段（remind_type、attendees 等）用 extraJson 透传。50 QPS")]
-    public async Task QQCreateSchedule(string channelId, string name, string start, string end,
-        string jumpChannelId = "", string extraJson = "")
-    {
-        JsonObject payload = ParseBody(extraJson, "extraJson");
-        payload["name"] = Need(name, "name");
-        payload["start_timestamp"] = Need(start, "start");
-        payload["end_timestamp"] = Need(end, "end");
-        if (jumpChannelId.Trim().Length > 0)
-        {
-            payload["jump_channel_id"] = jumpChannelId.Trim();
-        }
-
-        string json = await InvokeAsync("POST",
-            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId")) + "/schedules", payload);
-        PokeJson("日程已创建", json);
-    }
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("修改日程，只传要改的字段，统一用 JSON 透传（如 {\"name\":\"新名字\",\"start_timestamp\":\"1730000000\"}）。50 QPS")]
-    public async Task QQUpdateSchedule(string channelId, string scheduleId, string json)
-    {
-        JsonObject payload = ParseBody(json, "json");
-        if (payload.Count == 0)
-        {
-            throw new Exception("json 里至少给一个要改的字段");
-        }
-
-        string result = await InvokeAsync("PATCH",
-            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId"))
-            + "/schedules/" + Uri.EscapeDataString(Need(scheduleId, "scheduleId")), payload);
-        PokeJson("日程 " + scheduleId.Trim() + " 已修改", result);
-    }
-
-    [XmlFunction(FunctionMode.OneShot)]
-    [Description("删除日程。50 QPS")]
-    public async Task QQDeleteSchedule(string channelId, string scheduleId)
-    {
-        string json = await InvokeAsync("DELETE",
-            "/channels/" + Uri.EscapeDataString(Need(channelId, "channelId"))
-            + "/schedules/" + Uri.EscapeDataString(Need(scheduleId, "scheduleId")));
-        PokeJson("日程 " + scheduleId.Trim() + " 已删除", json);
     }
 
     // ── 音频 ───────────────────────────────────────────────────

@@ -124,7 +124,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("查群基本信息（群名、简介、分类、标签、成员数、群主 openid）。30 QPM，白名单能力，没权限回 11253 会原样报出")]
+    [Description("查群基本信息（群名、简介、分类、标签、成员数、群主 openid 与统一标识）。30 QPS，白名单能力，没权限回 11253 会原样报出")]
     public async Task QQGroupInfo(string groupOpenid)
     {
         JsonElement info = await RequireRest().GetAsync(groupsPath + Uri.EscapeDataString(Need(groupOpenid, "groupOpenid")) + "/info", DestroyCancellationToken);
@@ -289,8 +289,8 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("批量移除群成员，单次最多 20 人，可同时加入黑名单。文档标着「内邀接入中」，没权限会回 11253 并原样报出。30 QPM")]
-    public async Task QQGroupRemoveMembers(string groupOpenid, string memberOpenids, bool addToBlacklist = false)
+    [Description("批量移除群成员，单次最多 20 人。文档标着「内邀接入中」，没权限会回 11253 并原样报出。30 QPM")]
+    public async Task QQGroupRemoveMembers(string groupOpenid, string memberOpenids)
     {
         await RequireSensitiveCallerAsync(groupOpenid);
         List<string> members = SplitIds(memberOpenids);
@@ -307,16 +307,9 @@ public partial class QQModule
         {
             ids.Add(JsonValue.Create(member));
         }
-        JsonObject payload = new() { ["member_openids"] = ids };
-        if (addToBlacklist)
-        {
-            payload["add_to_member_blacklist"] = true;
-        }
         JsonElement result = await RequireRest().PostAsync(groupsPath + Uri.EscapeDataString(Need(groupOpenid, "groupOpenid")) + "/batch_remove_members",
-            payload, DestroyCancellationToken);
-        List<string> failed = QQJson.Array(result, "add_to_member_blacklist_fail_openids").Select(item => QQJson.Text(item, "")).ToList();
-        interactor.Poke("移除结果：" + QQJson.Text(result, "remove_members_result", "（接口没回结论）")
-            + (failed.Count > 0 ? "\n拉黑失败 " + failed.Count.ToString(CultureInfo.InvariantCulture) + " 个：" + string.Join("、", failed) : ""));
+            new JsonObject { ["member_openids"] = ids }, DestroyCancellationToken);
+        interactor.Poke("移除结果：" + QQJson.Text(result, "remove_members_result", "（接口没回结论）"));
     }
 
     static string MuteExpireAt(int minutes)
@@ -371,10 +364,10 @@ public partial class QQModule
     ///   {"rows":[{"buttons":[{...}]}]}  —— 标准写法，只补齐缺失的 label / visited_label / style / type / data
     ///   [{"label":"A","data":"a"}, ...] —— 自动包成一行
     ///   [[{...}],[{...}]]               —— 每项一行
-    /// 返回 null 时 problem 说明哪里不对。硬限制按平台：≤5 行 × 每行 ≤5 列、style 0/1、action.data ≤100 字符。
-    /// type=2 指令按钮默认补 enter=true（官方默认 false 只会把内容插进输入框，用户会以为按钮坏了）。
+    /// 返回 null 时 problem 说明哪里不对。硬限制按平台：≤5 行 × 每行 ≤5 列、style 0/1/3/4、action.data ≤100 字符。
+    /// type=2 指令按钮在单聊默认补 enter=true（官方默认 false 只会把内容插进输入框，用户会以为按钮坏了）。
     /// </summary>
-    KeyboardPlan BuildKeyboard(string keyboardJson, out string problem)
+    KeyboardPlan BuildKeyboard(string keyboardJson, bool isGroup, out string problem)
     {
         problem = "";
         JsonNode parsed;
@@ -464,7 +457,7 @@ public partial class QQModule
                     problem = "按钮本身要是一个对象";
                     return null;
                 }
-                JsonObject normalized = NormalizeButton(button, out problem, out ButtonRule rule);
+                JsonObject normalized = NormalizeButton(button, isGroup, out problem, out ButtonRule rule);
                 if (normalized == null)
                 {
                     return null;
@@ -488,7 +481,7 @@ public partial class QQModule
     }
 
     /// <summary>单个按钮：标准写法原样保留并补默认值；简化写法（label/data/style/type）拼成 render_data + action。</summary>
-    JsonObject NormalizeButton(JsonObject button, out string problem, out ButtonRule rule)
+    JsonObject NormalizeButton(JsonObject button, bool isGroup, out string problem, out ButtonRule rule)
     {
         problem = "";
         rule = null;
@@ -523,9 +516,9 @@ public partial class QQModule
         {
             style = flatStyle;
         }
-        if (style is not (0 or 1))
+        if (style is not (0 or 1 or 3 or 4))
         {
-            problem = "render_data.style 只认 0 和 1，给了 " + style.ToString(CultureInfo.InvariantCulture);
+            problem = "render_data.style 只认 0、1、3、4，给了 " + style.ToString(CultureInfo.InvariantCulture);
             return null;
         }
 
@@ -579,7 +572,7 @@ public partial class QQModule
             return null;
         }
 
-        // 指令按钮默认「点一下就发」；显式写了 enter 就听它的
+        // 指令按钮默认「点一下就发」；显式写了 enter 就听它的。官方标注 enter 仅单聊可用，群聊不带这个字段
         bool enter = actionType == 2;
         if (action != null && bool.TryParse(NodeText(action, "enter"), out bool explicitEnter))
         {
@@ -597,7 +590,27 @@ public partial class QQModule
         string visited = render != null ? NodeText(render, "visited_label") : "";
         string unsupportTips = action != null ? NodeText(action, "unsupport_tips") : "";
         JsonNode permission = action?["permission"]?.DeepClone();
-        return new JsonObject
+        JsonObject actionOut = new()
+        {
+            ["type"] = actionType,
+            // 没写权限就按「所有人可点」，否则部分客户端会当成不可用按钮
+            ["permission"] = permission ?? new JsonObject { ["type"] = 2 },
+            ["data"] = data,
+            ["unsupport_tips"] = unsupportTips.Length > 0 ? unsupportTips : "当前版本不支持这个按钮，请升级 QQ"
+        };
+        if (isGroup == false)
+        {
+            actionOut["enter"] = enter;
+        }
+        // 新版按钮字段原样透传：reply 指令带引用回复、anchor 唤起选图、modal 二次确认
+        foreach (string field in new[] { "reply", "anchor", "modal" })
+        {
+            if (action?[field] != null)
+            {
+                actionOut[field] = action[field].DeepClone();
+            }
+        }
+        JsonObject result = new()
         {
             ["render_data"] = new JsonObject
             {
@@ -605,16 +618,15 @@ public partial class QQModule
                 ["visited_label"] = visited.Length > 0 ? visited : label,
                 ["style"] = style
             },
-            ["action"] = new JsonObject
-            {
-                ["type"] = actionType,
-                // 没写权限就按「所有人可点」，否则部分客户端会当成不可用按钮
-                ["permission"] = permission ?? new JsonObject { ["type"] = 2 },
-                ["data"] = data,
-                ["unsupport_tips"] = unsupportTips.Length > 0 ? unsupportTips : "当前版本不支持这个按钮，请升级 QQ",
-                ["enter"] = enter
-            }
+            ["action"] = actionOut
         };
+        // 分组互斥：同一 group_id 里点了一个，其余置灰（仅 action.type=1 生效）
+        string groupId = NodeText(button, "group_id");
+        if (groupId.Length > 0)
+        {
+            result["group_id"] = groupId;
+        }
+        return result;
     }
 
     // ── 按钮点击账本（限次/限人/截止）────────────────────────────
