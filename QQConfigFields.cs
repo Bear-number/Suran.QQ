@@ -507,7 +507,7 @@ internal sealed class QQConfigFields
         Panel(b, ref i, "互动提示", () =>
         {
             Switch(b, ref i, "群消息附加", cfg.InteractionHintEnabled, v => cfg.InteractionHintEnabled = v);
-            Hint(b, ref i, "开：每条群消息末尾加一句，把引用、表情、撤回这些互动标签和参数直接摆出来，省得模型自己去猜；私聊不加。");
+            Hint(b, ref i, "开：每条群消息末尾加一句，把引用、表情包、撤回这些互动标签和参数直接摆出来，省得模型自己去猜；私聊不加。");
 
             Number(b, ref i, "附加概率（%）", cfg.InteractionHintProbability, v => cfg.InteractionHintProbability = v, 0, 100);
             Hint(b, ref i, "每条群消息加提示的概率，100 = 每条都加，0 = 都不加。");

@@ -115,6 +115,7 @@ public partial class QQModule(
         - 引用回复（带引用气泡）→ `<QQSend>` 或 `<QQSendText>` 上加 `quoteMessageId="last"`，引用本会话刚收到的那条；要指定具体某条就填平台给的 REFIDX 开头那个 id（不是消息 id）
         - 主动发文本 → `<QQSendText>`；图片/视频/文件 → `<QQSendMedia>`；语音条 → `<QQSendVoice>`（自动 TTS，不用自己找音频）
         - 发表情包 → `<QQSendMedia localPath="表情库名" mediaType="image"/>`：传分类名随机挑一张，传单个表情名发那一张，名字见下面「表情库」
+        - 存表情 → `<QQSaveEmoji source="图片网址或本地路径" name="名字.gif"/>`；在线找表情 → `<QQSearchEmoji keyword="关键词"/>` 返回图片网址，选一张用 `<QQSendMedia url="网址" mediaType="image"/>` 发
         - 发 markdown → `<QQSendText markdown="md 正文">`（text 填同一段即可，平台只取 markdown）：`# 标题`、`**加粗**`、`[文字](链接)`、`![说明](本地图片路径)` 都认，本地图片自动上传成素材；能纯文本就别用
         - 发按钮 → `<QQSendButton buttonsJson="..."/>`，简化写法 `[{"label":"选项A","data":"a"}]`，多行给二维数组（每行 ≤5 个、最多 5 行）；也可给 `<QQSend>`/`<QQSendText>` 传 `keyboardJson`。自定义按钮要内邀权限，没开通就传开放平台申请到的按钮模版 `keyboardId`
         - 图文卡片（标题+描述+链接+缩略图）→ `<QQSendPictureCard>`，群聊单聊都支持
@@ -150,7 +151,7 @@ public partial class QQModule(
                 + "\n出口怎么选："
                 + "\n· 回复当前这条 → QQSend（自动带上可回复的 msg_id，默认出口）；要引用着回就传 quoteMessageId=\"last\""
                 + "\n· 主动/另起一句 → QQSendText（同样支持 quoteMessageId=\"last\"）；要按钮 → QQSendButton，或给 QQSend/QQSendText 传 keyboardJson"
-                + "\n· 图片/视频/文件 → QQSendMedia（localPath 也可填表情库名：子文件夹名随机一张，根目录文件名即单个表情）；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
+                + "\n· 图片/视频/文件 → QQSendMedia（localPath 也可填表情库名：子文件夹名随机一张，根目录文件名即单个表情；存表情用 QQSaveEmoji，在线找表情用 QQSearchEmoji 拿网址后用 QQSendMedia 的 url 发）；语音条 → QQSendVoice（自动 TTS + silk，不用自己找音频）；标题+描述+缩略图的卡片 → QQSendPictureCard"
                 + "\n· 撤回自己刚发的 → QQRecall，messageId 可留空撤最近一条（平台只给 2 分钟窗口）"
                 + "\n· 单聊想让用户点选下一句 → 给 QQSend/QQSendText 加 suggestPrompts（竖线分隔，最多 3 条、每条 ≤20 字）；走流式就最后发 inputState=\"20\" 带上它"
                 + "\n格式：纯文本最稳；要加粗、链接、按钮、markdown 图片素材才用 markdown，正文带 @ 时必须 markdown。"
@@ -2127,8 +2128,8 @@ public partial class QQModule(
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("上传本地文件并发到 QQ官方。mediaType：image 图片 / video 视频 / voice 语音（平台直接认 silk、wav、mp3，其它格式自动转 silk） / file 文件；留空按扩展名自动判断。"
-        + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>6MB 走分片）；"
-        + "localPath 也可以填表情库名字：分类文件夹名随机发一张，单个表情名发那一张")]
+        + "给 url 走平台转存、给 localPath 由插件按大小自动选整文件或分片上传（>5MB 走分片）；"
+        + "localPath 也可以填表情库名字：分类文件夹名随机发一张，单个表情名发那一张；存图用 QQSaveEmoji")]
     public async Task QQSendMedia(string targetId, string mediaType = "", string localPath = "", string url = "", string targetType = "group")
     {
         bool isGroup = IsGroupTarget(targetType, out string targetError);

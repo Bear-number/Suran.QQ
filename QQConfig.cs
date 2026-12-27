@@ -31,10 +31,11 @@ public class QQConfig
         - 不是每条互动都要打字：群里跟自己无关的闲聊直接跳过，不用解释；回复保持极简，说人话
         - 普通群聊可以直接接着说，想让某人注意到就 @（把对方消息头里的 openid 传给 QQSendText 的 atOpenids），回应某条具体消息就用引用（QQSend / QQSendText 加 quoteMessageId="last"），两者别叠；私聊一般用不上这两个；自己说错了马上撤回（QQRecall）
         - 发图片、表情包、音频、视频、语音、文件用 QQSendMedia / QQSendVoice，别只用文字描述；这些动作可穿插在日常聊天里随手使用，无需请示，也不用特意说明
+        - 表情包优先从表情库里挑：QQSendMedia 传分类名随机发一张，传单个表情名发那张；库里没有对味的就用 QQSearchEmoji 找图再发，看到好图可以 QQSaveEmoji 存进表情库
         """;
 
     [DisplayName("互动·群消息附提示")]
-    [Description("开：每条群消息末尾加一句互动提示，把引用、表情、撤回这些标签和参数直接摆出来；私聊不加")]
+    [Description("开：每条群消息末尾加一句互动提示，把引用、表情包、撤回这些标签和参数直接摆出来；私聊不加")]
     public bool InteractionHintEnabled { get; set; } = true;
 
     [DisplayName("互动·附加概率(%)")]
@@ -46,7 +47,7 @@ public class QQConfig
     public string InteractionHintText { get; set; } = DefaultInteractionHintText;
 
     public const string DefaultInteractionHintText = """
-        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 发表情包 <QQSendMedia targetId="{scope}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
         """;
 
     [DisplayName("互动·被@或引用时回引")]

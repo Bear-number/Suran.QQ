@@ -23,6 +23,7 @@ static class QQDocBook
         "QQEnv",
         // 发消息与媒体
         "QQSend", "QQSendText", "QQSendVoice", "QQSendButton", "QQSendArk", "QQSendPictureCard", "QQSendMedia",
+        "QQSaveEmoji", "QQSearchEmoji",
         "QQStreamText", "QQTypingNotify", "QQRecall", "QQAnswerInteraction", "QQExpandForward",
         // 找人、身份、分享
         "QQFindPerson", "QQIdentityShow", "QQBindIdentity", "QQUserInfo", "QQGenerateShareLink",
