@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Suran.QQ;
 
 /// <summary>
-/// 官方通道的「群监听 / 缓存与防抖 / 自动关闭」——语义照搬 QChat，只是把 long 群号换成 group_openid。
+/// 通道的「群监听 / 缓存与防抖 / 自动关闭」——语义照搬 QChat，只是把 long 群号换成 group_openid。
 ///
 /// 三种注入策略（配置「群消息·全量注入策略」）：
 ///   at    —— 只有 @ 机器人、戳一戳机器人（或命中唤醒词）才注入；其余只记 msg_id，不刷上下文
@@ -173,7 +173,7 @@ public partial class QQModule
     string OfficialPrivateSuffix =>
         string.IsNullOrWhiteSpace(Configuration.PrivateChatPrompt) ? "" : "\n" + Configuration.PrivateChatPrompt.Trim();
 
-    static readonly Regex GroupHeadPattern = new(@"\[QQ官方群聊消息\(([^,\)]+)", RegexOptions.Compiled);
+    static readonly Regex OfficialHeadPattern = new(@"\[QQ(群聊|私聊)消息\(([^,\)]+)", RegexOptions.Compiled);
     static readonly Regex GroupSpeakerPattern = new(@"\[([^\[\(]+)\(([^\)]+)\)\]:", RegexOptions.Compiled);
 
     /// <summary>群消息进上下文前的附加：群聊约束句 + 按配置的互动提示。</summary>
@@ -183,10 +183,11 @@ public partial class QQModule
         return AppendInteractionHint(text, quoteBack);
     }
 
-    /// <summary>群消息末尾加一句互动提示（模板 / 概率可配），把可用的互动标签和参数直接摆出来；私聊不加。</summary>
+    /// <summary>消息末尾加一句互动提示（模板 / 概率可配），把可用的互动标签和参数直接摆出来。</summary>
     string AppendInteractionHint(string message, bool quoteBack)
     {
-        if (Configuration?.InteractionHintEnabled != true || GroupHeadPattern.IsMatch(message) == false)
+        Match head = OfficialHeadPattern.Match(message);
+        if (Configuration?.InteractionHintEnabled != true || head.Success == false)
         {
             return message;
         }
@@ -196,8 +197,8 @@ public partial class QQModule
             return message;
         }
 
-        Match scope = GroupHeadPattern.Match(message);
-        string scopeId = scope.Groups[1].Value;
+        string scopeId = head.Groups[2].Value;
+        string targetType = head.Groups[1].Value == "群聊" ? "group" : "private";
         Match speaker = GroupSpeakerPattern.Matches(message).Cast<Match>().LastOrDefault();
         string uin = speaker?.Groups[1].Value ?? scopeId;
         string nick = speaker?.Groups[2].Value ?? "对方";
@@ -206,7 +207,7 @@ public partial class QQModule
             : Configuration.InteractionHintText;
         StringBuilder hint = new(template
             .Replace("{scope}", scopeId)
-            .Replace("{type}", "group")
+            .Replace("{type}", targetType)
             .Replace("{uin}", uin)
             .Replace("{nick}", nick)
             .Trim());
@@ -218,7 +219,7 @@ public partial class QQModule
         return hint.Length == 0 ? message : message + "\n" + hint.ToString().Trim();
     }
 
-    /// <summary>官方群消息入口：按配置决定立刻注入、丢弃，还是进缓存。</summary>
+    /// <summary>群消息入口：按配置决定立刻注入、丢弃，还是进缓存。</summary>
     void OfficialGroupInbound(string eventName, string groupId, string head, string line, bool mentioned, bool atAll, string rawBody)
     {
         if (SplitList(Configuration.GroupIgnoredGroups).Contains(groupId, StringComparer.OrdinalIgnoreCase))
@@ -317,13 +318,13 @@ public partial class QQModule
         }
     }
 
-    /// <summary>官方私聊入口：配了防抖就先攒，否则立即注入。</summary>
+    /// <summary>私聊入口：配了防抖就先攒，否则立即注入。</summary>
     void OfficialPrivateInbound(string head, string line)
     {
         int debounce = Math.Max(0, Configuration.PrivateDebounceSeconds);
         if (debounce == 0)
         {
-            interactor.Chat(head + "\n" + line + OfficialPrivateSuffix);
+            interactor.Chat(AppendInteractionHint(head + "\n" + line + OfficialPrivateSuffix, false));
             systemEventService?.ResetScheduledWake();
             return;
         }
@@ -388,13 +389,13 @@ public partial class QQModule
                 }
                 state.Buffer.Clear();
                 state.LastFlush = now;
-                interactor.Chat(text.ToString().TrimEnd() + OfficialPrivateSuffix);
+                interactor.Chat(AppendInteractionHint(text.ToString().TrimEnd() + OfficialPrivateSuffix, false));
                 systemEventService?.ResetScheduledWake();
             }
         }
     }
 
-    /// <summary>往这个官方群发过消息之后：按配置关闭监听，或刷新使用时间。</summary>
+    /// <summary>往这个群发过消息之后：按配置关闭监听，或刷新使用时间。</summary>
     void OfficialAfterReply(bool isGroup, string targetId)
     {
         if (isGroup == false)

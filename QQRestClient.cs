@@ -12,11 +12,11 @@ using System.Threading.Tasks;
 namespace Suran.QQ;
 
 /// <summary>
-/// QQ 官方机器人 OpenAPI（统一 https://api.bot.qq.com，v2 路径）。三条硬规矩按文档来：
+/// QQ机器人 OpenAPI（统一 https://api.bot.qq.com，v2 路径）。三条硬规矩按文档来：
 /// ① 成功时响应体直接是业务数据，失败才有 err_code，判定只认数字码不看 message；
 /// ② 取 token 那个接口例外，失败码在 code 且 HTTP 仍回 200（由 QQAccessToken 处理）；
 /// ③ 发送类接口有去重与配额（同 msg_id+msg_seq 重发报 40054005、主动消息超配额报 40034100）；
-///    按官方《API 调用指南》只对 50000000~59999999 做指数退避重试（复用同一份请求体，msg_seq 不变），
+///    按《API 调用指南》只对 50000000~59999999 做指数退避重试（复用同一份请求体，msg_seq 不变），
 ///    40011027 换 token 重试一次，其它错误一律不重试。
 /// </summary>
 public class QQRestClient(QQConfig config, QQAccessToken accessToken, Action<string> logDetail)
@@ -109,7 +109,7 @@ public class QQRestClient(QQConfig config, QQAccessToken accessToken, Action<str
             }
             catch (QQApiException serverError) when (IsServerError(serverError.Code) && attempt < maxServerRetries)
             {
-                // 官方指南：5xxxxxxx 段指数退避重试；请求体原样重发（调用方已带好 msg_id + msg_seq，平台按此去重）
+                // 指南：5xxxxxxx 段指数退避重试；请求体原样重发（调用方已带好 msg_id + msg_seq，平台按此去重）
                 int delayMs = (200 << attempt) + Random.Shared.Next(0, 150);
                 logDetail?.Invoke($"{method.Method} {path} 平台内部错误（{serverError.Code}），{delayMs}ms 后重试第 {attempt + 1} 次");
                 await Task.Delay(delayMs, cancelToken);

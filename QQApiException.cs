@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Suran.QQ;
 
 /// <summary>
-/// 官方机器人接口的失败。文档原话：「请不要依据 message 来判定一个请求是否失败，message 可能会随时调整」，
+/// 机器人接口的失败。文档原话：「请不要依据 message 来判定一个请求是否失败，message 可能会随时调整」，
 /// 所以这里只认数字码——但两套接口看的键不一样：
 /// 取 token 的 /app/getAppAccessToken 用 code（且失败时 HTTP 仍是 200），其余 /v2 OpenAPI 用 err_code。
 /// </summary>
@@ -17,7 +17,7 @@ public class QQApiException(string operation, int code, string message, string t
     public string RawMessage { get; } = message;
     public string TraceId { get; } = traceId;
 
-    // 排查指南取自官方文档的码表与本地既有记录；话术要让模型能自己决定下一步，而不是只报一个数字
+    // 排查指南取自文档的码表与本地既有记录；话术要让模型能自己决定下一步，而不是只报一个数字
     static readonly Dictionary<int, string> hints = new()
     {
         [100001] = "取凭证太频繁，退避后再试（access_token 有效期内重复取会返回同一个值，没必要重取）",

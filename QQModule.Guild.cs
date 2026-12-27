@@ -262,7 +262,7 @@ public partial class QQModule
         PokeJson("已发送授权链接", json);
     }
 
-    // ── 精华 / 置顶（频道公告接口 POST/DELETE /guilds/{guild_id}/announces 已被官方下线，不再封装） ──
+    // ── 精华 / 置顶（频道公告接口 POST/DELETE /guilds/{guild_id}/announces 已下线，不再封装） ──
 
     [XmlFunction(FunctionMode.OneShot)]
     [Description("查子频道的精华/置顶消息列表。50 QPS")]
@@ -450,7 +450,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("往子频道发一条 embed 图文卡片（频道专属）。embedJson 是官方 embed 对象，例如 "
+    [Description("往子频道发一条 embed 图文卡片（频道专属）。embedJson 是embed 对象，例如 "
         + "{\"title\":\"标题\",\"prompt\":\"摘要\",\"thumbnail\":{\"url\":\"https://...\"},"
         + "\"fields\":[{\"name\":\"字段\",\"value\":\"内容\"}]}")]
     public async Task QQChannelSendEmbed(string channelId, string embedJson)

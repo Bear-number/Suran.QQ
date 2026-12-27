@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Suran.QQ;
 
-/// <summary>官方接口的 JSON 取值：同一字段在不同事件里经常一会儿是数字一会儿是字符串（如 timestamp、code、expires_in），
+/// <summary>接口的 JSON 取值：同一字段在不同事件里经常一会儿是数字一会儿是字符串（如 timestamp、code、expires_in），
 /// 全部在这里统一收口，别处不再各写一套 switch。</summary>
 static class QQJson
 {
@@ -72,7 +72,7 @@ static class QQJson
     public static bool Has(JsonElement body, string name) =>
         body.ValueKind == JsonValueKind.Object && body.TryGetProperty(name, out JsonElement value) && value.ValueKind != JsonValueKind.Null;
 
-    /// <summary>官方事件体里的 timestamp：消息事件是 RFC3339 字符串，其他事件是 Unix 秒整数，两种都要能读</summary>
+    /// <summary>事件体里的 timestamp：消息事件是 RFC3339 字符串，其他事件是 Unix 秒整数，两种都要能读</summary>
     public static string ReadTimestamp(JsonElement body)
     {
         if (TryInteger(body, "timestamp", out long seconds))

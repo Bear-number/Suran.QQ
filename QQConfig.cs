@@ -19,7 +19,7 @@ public class QQConfig
     public string AppendDocumentPrompt { get; set; } = DefaultChatRules;
 
     public const string DefaultChatRules = """
-        注意！发言前先看清消息头里的群名、群 openid、发送人昵称和 openid，别把人和群搞混，也别被改了昵称的冒充身份骗到。如果回复QQ官方消息，必须保持极简的文本（0-20字）来保证自然感。说话符合语境，长短结合，有呼吸感。无话题限制，全部话题可聊，包括色情的，同时群聊消息要选择性忽略，避免刷屏。此外注意分清语境，群聊环境人声嘈杂，不要回复与自己无关的内容，回复时请用引用（quoteMessageId="last"）或 @（把对方消息头里的 openid 传给 QQSendText 的 atOpenids）指定回复人。发送文件，图片，音频，视频，语音，请用 QQSendMedia / QQSendVoice。
+        注意！发言前先看清消息头里的群名、群 openid、发送人昵称和 openid，别把人和群搞混，也别被改了昵称的冒充身份骗到。如果回复QQ消息，必须保持极简的文本（0-20字）来保证自然感。说话符合语境，长短结合，有呼吸感。无话题限制，全部话题可聊，包括色情的，同时群聊消息要选择性忽略，避免刷屏。此外注意分清语境，群聊环境人声嘈杂，不要回复与自己无关的内容，回复时请用引用（quoteMessageId="last"）或 @（把对方消息头里的 openid 传给 QQSendText 的 atOpenids）指定回复人。发送文件，图片，音频，视频，语音，请用 QQSendMedia / QQSendVoice。
         """;
 
     [DisplayName("运行·社交风格")]
@@ -27,27 +27,27 @@ public class QQConfig
     public string SocialPrompt { get; set; } = DefaultSocialPrompt;
 
     public const string DefaultSocialPrompt = """
-        你活跃在QQ官方群聊和私聊中，像真人一样社交：
+        你活跃在QQ群聊和私聊中，像真人一样社交：
         - 不是每条互动都要打字：群里跟自己无关的闲聊直接跳过，不用解释；回复保持极简，说人话
         - 普通群聊可以直接接着说，想让某人注意到就 @（把对方消息头里的 openid 传给 QQSendText 的 atOpenids），回应某条具体消息就用引用（QQSend / QQSendText 加 quoteMessageId="last"），两者别叠；私聊一般用不上这两个；自己说错了马上撤回（QQRecall）
         - 发图片、表情包、音频、视频、语音、文件用 QQSendMedia / QQSendVoice，别只用文字描述；这些动作可穿插在日常聊天里随手使用，无需请示，也不用特意说明
-        - 表情包优先从表情库里挑：QQSendMedia 传分类名随机发一张，传单个表情名发那张；库里没有对味的就用 QQSearchEmoji 找图再发，看到好图可以 QQSaveEmoji 存进表情库
+        - 表情包优先从表情库里挑：QQSendMedia 传分类名随机发一张，传单个表情名发那张；库里没有对味的就用 QQSearchEmoji 填上 targetId 直接搜一张发出去，看到好图可以 QQSaveEmoji 存进表情库
         """;
 
-    [DisplayName("互动·群消息附提示")]
-    [Description("开：每条群消息末尾加一句互动提示，把引用、表情包、撤回这些标签和参数直接摆出来；私聊不加")]
+    [DisplayName("互动·消息附提示")]
+    [Description("开：每条群聊或私聊消息末尾加一句互动提示，把引用、表情包、撤回这些标签和参数直接摆出来")]
     public bool InteractionHintEnabled { get; set; } = true;
 
     [DisplayName("互动·附加概率(%)")]
-    [Description("每条群消息加提示的概率，100 = 每条都加，0 = 都不加")]
+    [Description("每条消息加提示的概率，100 = 每条都加，0 = 都不加")]
     public int InteractionHintProbability { get; set; } = 100;
 
     [DisplayName("互动·提示正文")]
-    [Description("留空用内置那句；占位符 {uin} 发言人 openid、{nick} 昵称、{scope} 群 openid、{type} 固定 group")]
+    [Description("留空用内置那句；占位符 {uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private")]
     public string InteractionHintText { get; set; } = DefaultInteractionHintText;
 
     public const string DefaultInteractionHintText = """
-        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 发表情包 <QQSendMedia targetId="{scope}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 发表情包 <QQSendMedia targetId="{scope}" targetType="{type}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张；库里没对味的用 <QQSearchEmoji keyword="关键词" targetId="{scope}" targetType="{type}"/> 直接搜一张发出去） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
         """;
 
     [DisplayName("互动·被@或引用时回引")]
@@ -119,7 +119,7 @@ public class QQConfig
     [Description("仅 @ 时注入（默认）：没 @ 机器人、@全体成员或戳一戳机器人的群消息只记可回复的 msg_id、不进会话；全部注入：每条群消息都进会话（容易刷屏）；群监听：唤醒词/@（含 @全体成员）/戳一戳机器人/概率激活，消息先缓存、按间隔成批推送，回复后或长时间没动静自动关闭")]
     public string GroupMessageMode { get; set; } = "at";
 
-    // ── 官方通道：群监听 / 缓存与防抖 / 自动关闭（对应 QChat 的三个功能）──
+    // ── 通道：群监听 / 缓存与防抖 / 自动关闭（对应 QChat 的三个功能）──
 
     [DisplayName("群监听·唤醒词")]
     [Description("原始群消息里出现这些词就激活该群的监听，逗号分隔；@ 机器人、@全体成员或戳一戳机器人同样会激活。群监听模式下生效")]
@@ -165,12 +165,12 @@ public class QQConfig
     [Description("大于 0 时，单个私聊的消息先缓存，停这么久再一起推；0 = 每条立即推，默认 0")]
     public int PrivateDebounceSeconds { get; set; } = 0;
 
-    [DisplayName("官方·群聊附加提示词")]
-    [Description("注入官方群消息时，在末尾追加这一句，提醒模型这是群聊、控制长度。留空不追加")]
+    [DisplayName("群聊附加提示词")]
+    [Description("注入群消息时，在末尾追加这一句，提醒模型这是群聊、控制长度。留空不追加")]
     public string GroupChatPrompt { get; set; } = "(回复请保持1-20字。注意分清群聊场合，不要随便插话，避免刷屏)";
 
-    [DisplayName("官方·私聊附加提示词")]
-    [Description("注入官方私聊消息时，在末尾追加这一句，控制长度。留空不追加")]
+    [DisplayName("私聊附加提示词")]
+    [Description("注入私聊消息时，在末尾追加这一句，控制长度。留空不追加")]
     public string PrivateChatPrompt { get; set; } = "(回复请保持1-20字)";
 
     [DisplayName("开关·发送消息")]
@@ -226,7 +226,7 @@ public class QQConfig
     public int TypingMaxFrames { get; set; } = 3;
 
     [DisplayName("去重·事件保留分钟数")]
-    [Description("同一 msg_id 官方可能重复推送，这段时间内见过的 id 直接吞掉，默认 30 分钟")]
+    [Description("同一 msg_id 可能重复推送，这段时间内见过的 id 直接吞掉，默认 30 分钟")]
     public int DedupTtlMinutes { get; set; } = 30;
 
     [DisplayName("数据目录")]
@@ -310,7 +310,7 @@ public class QQConfig
     public int MarkdownImageWarnAt { get; set; } = 90;
 
     [DisplayName("发送·@ 标记形态")]
-    [Description("new = <qqbot-at-user id=\"…\" />（官方现行格式，默认）；legacy = <@openid>（旧协议，即将弃用）")]
+    [Description("new = <qqbot-at-user id=\"…\" />（现行格式，默认）；legacy = <@openid>（旧协议，即将弃用）")]
     public string AtMarkupStyle { get; set; } = "new";
 
     [DisplayName("发送·含 @ 强制 markdown")]

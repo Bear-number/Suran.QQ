@@ -12,7 +12,7 @@ namespace Suran.QQ;
 
 /// <summary>
 /// 身份相关的工具：看通讯录、人工绑 QQ 号、从群成员接口一次性回填、按昵称找人（要 @ 谁但只有昵称时用它拿 openid）。
-/// 官方接口本身给不了 QQ 号，所以这里只承认三种来源：人工绑定、内邀字段 `union_user_account`、
+/// 接口本身给不了 QQ 号，所以这里只承认三种来源：人工绑定、内邀字段 `union_user_account`、
 /// 以及和另一条 QQ 通道按**唯一昵称**对撞——重名一律不猜。
 /// </summary>
 public partial class QQModule
@@ -25,7 +25,7 @@ public partial class QQModule
     /// <summary>机器人自己的头像地址，供其它插件反射读取。</summary>
     public string BotAvatarUrl => botAvatarUrl;
 
-    /// <summary>按用户 openid 拼头像地址（官方头像地址，不要求好友关系）。</summary>
+    /// <summary>按用户 openid 拼头像地址（头像地址，不要求好友关系）。</summary>
     public string QQAvatarUrl(string openid) => AppAvatarUrl(openid);
 
     string AppAvatarUrl(string openid)
@@ -87,7 +87,7 @@ public partial class QQModule
     string IdentityDocument()
     {
         StringBuilder text = new();
-        text.AppendLine("- 你在用的 QQ官方：收发都用 openid，不是 QQ 号也不是群号");
+        text.AppendLine("- 你在用的 QQ：收发都用 openid，不是 QQ 号也不是群号");
         string owner = OwnerPromptLine();
         text.AppendLine(owner.Length > 0
             ? "- " + owner
@@ -106,7 +106,7 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("看身份通讯录：openid→昵称/QQ号/备注名，以及缓存的群名。单聊事件官方不给昵称，这里记过才显示得出名字")]
+    [Description("看身份通讯录：openid→昵称/QQ号/备注名，以及缓存的群名。单聊事件不给昵称，这里记过才显示得出名字")]
     public async Task QQIdentityShow(int limit = 20)
     {
         interactor.Poke(RequireIdentities().Describe(Math.Clamp(limit, 1, 200)));

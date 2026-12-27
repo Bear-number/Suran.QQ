@@ -14,7 +14,7 @@ using Microsoft.JSInterop;
 namespace Suran.QQ;
 
 /// <summary>
-/// 角色工作台里的「QQ官方」页（[CharacterMenu]）。
+/// 角色工作台里的「QQ」页（[CharacterMenu]）。
 ///
 /// 和设置页的分工跟 BreezeTTS 一致：设置页只放凭据和两个总开关，
 /// 这一页放**全部设置**，并按分区拆成独立页签（连接 / 收信 / 发送 / 群监听 / 语音 / 预设 / 消息），
@@ -22,7 +22,7 @@ namespace Suran.QQ;
 ///
 /// 配置改的是草稿，底部点「保存设置」才落盘；误改可以「撤销改动」。
 /// </summary>
-[CharacterMenu("QQ官方", "message", 10)]
+[CharacterMenu("QQ", "message", 10)]
 public sealed class QQMenuPage : CharacterMenu, IDisposable
 {
     [Inject]
@@ -250,7 +250,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.AddAttribute(i++, "class", "br-hero-title");
         b.OpenElement(i++, "span");
         b.AddAttribute(i++, "class", "br-title-line");
-        b.AddContent(i++, "把 QQ 官方机器人的消息，");
+        b.AddContent(i++, "把 QQ机器人的消息，");
         b.CloseElement();
         b.OpenElement(i++, "span");
         b.AddAttribute(i++, "class", "br-title-line br-title-line--accent");
@@ -264,7 +264,7 @@ public sealed class QQMenuPage : CharacterMenu, IDisposable
         b.CloseElement();
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-hero-lead");
-        b.AddContent(i++, "官方机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听、语音、预设与消息都在这几个页签里；设置页签改完点底部「保存设置」生效。");
+        b.AddContent(i++, "机器人 OpenAPI 接入：群聊、私聊与频道事件按会话形状注入 Alife，回复由模型调用发送工具发出。状态、连接、收信、发送、群监听、语音、预设与消息都在这几个页签里；设置页签改完点底部「保存设置」生效。");
         b.CloseElement();
 
         bool dark = QQConfigFields.ThemeOf(draft?.UiTheme) == "dark";

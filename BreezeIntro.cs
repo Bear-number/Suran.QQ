@@ -974,7 +974,7 @@ internal static class BreezeIntro
         b.AddAttribute(i++, "hidden", true);
         b.AddAttribute(i++, "aria-hidden", "true");
         b.AddAttribute(i++, "role", "dialog");
-        b.AddAttribute(i++, "aria-label", "QQ 官方机器人开场");
+        b.AddAttribute(i++, "aria-label", "QQ机器人开场");
         b.AddAttribute(i++, "tabindex", "-1");
 
         b.AddMarkupContent(i++, "<div class=\"br-intro-curtain br-intro-curtain--top\" aria-hidden=\"true\"></div>"
@@ -1022,7 +1022,7 @@ internal static class BreezeIntro
 
         b.AddMarkupContent(i++, "<div class=\"br-intro-subline\"><span class=\"br-intro-radio\">OFFICIAL</span>"
             + "<span class=\"br-intro-rule\" aria-hidden=\"true\"></span><span class=\"br-intro-index\">VOL.07</span></div>");
-        b.AddMarkupContent(i++, "<p class=\"br-intro-cn\">把官方机器人，<em>接进对话。</em></p>");
+        b.AddMarkupContent(i++, "<p class=\"br-intro-cn\">把机器人，<em>接进对话。</em></p>");
         b.AddMarkupContent(i++, "<p class=\"br-intro-caption\">EVERY EVENT FINDS YOU.</p>");
         b.CloseElement();
 

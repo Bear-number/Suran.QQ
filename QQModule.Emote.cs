@@ -87,10 +87,12 @@ public partial class QQModule
     }
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("按关键词搜在线表情（腾讯表情库），返回图片网址；选一张用 QQSendMedia（url 填网址、mediaType=image）发出去，想留着就用 QQSaveEmoji 存进表情库")]
+    [Description("按关键词搜腾讯在线表情：填了 targetId（可同时给 targetType）就直接挑第一张发出去；不填只返回图片网址，供 QQSendMedia 发或 QQSaveEmoji 存")]
     public async Task QQSearchEmoji(
         [Description("关键词，如：开心、猫猫、冒头")] string keyword,
-        [Description("返回几张，默认 5，最多 10")] int count = 5)
+        [Description("发到哪：group / private，和 targetId 一起填就直接发出去")] string targetType = "",
+        [Description("目标群 openid 或用户 openid；填了就直接挑第一张发出去")] string targetId = "",
+        [Description("没填 targetId 时返回几张，默认 5，最多 10")] int count = 5)
     {
         string key = (keyword ?? "").Trim();
         if (key.Length == 0)
@@ -115,6 +117,13 @@ public partial class QQModule
         if (urls.Count == 0)
         {
             interactor.Poke($"[在线表情] 没搜到「{key}」，换个关键词或从本地表情库发");
+            return;
+        }
+
+        string target = (targetId ?? "").Trim();
+        if (target.Length > 0)
+        {
+            await QQSendMedia(target, "image", "", urls[0], targetType.Trim().Length > 0 ? targetType.Trim() : "group");
             return;
         }
 
@@ -175,7 +184,7 @@ public partial class QQModule
             text.AppendLine("- 还没有配表情库");
         text.AppendLine($"- 存放位置 {folder.Replace('\\', '/')}：根目录下的文件算单个表情，子文件夹算分类，可以自己往里存");
         text.AppendLine("- 存表情：`<QQSaveEmoji source=\"图片网址或本地路径\" name=\"名字.gif\"/>`，存完 QQSendMedia 的 localPath 填存下来的名字");
-        text.AppendLine("- 在线找表情：`<QQSearchEmoji keyword=\"关键词\"/>` 返回图片网址，选一张用 QQSendMedia（url 填网址）发出去");
+        text.AppendLine("- 在线找表情：`<QQSearchEmoji keyword=\"关键词\" targetId=\"...\" targetType=\"group|private\"/>`，填了 targetId 直接发第一张；不填只返回图片网址");
         return text.ToString().Trim();
     }
 }

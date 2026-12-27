@@ -17,7 +17,7 @@ public partial class QQModule
     [XmlFunction(FunctionMode.OneShot)]
     [Description("直接调用 QQ 开放平台 OpenAPI 里没有专门封装的端点（例如频道身份组 /guilds/{guild_id}/roles、子频道权限、精华、置顶、音频、论坛帖子、消息表态）。"
         + "method=GET/POST/PUT/PATCH/DELETE，path 填文档里的相对路径（不要带域名），body 传 JSON 对象字符串，GET/DELETE 留空。"
-        + "字段和路径照官方文档填，错了平台会回具体 err_code")]
+        + "字段和路径照文档填，错了平台会回具体 err_code")]
     public async Task QQApi(string method, string path, string body = "")
     {
         string verb = (method ?? "").Trim().ToUpperInvariant();

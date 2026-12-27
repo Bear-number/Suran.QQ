@@ -10,7 +10,7 @@ namespace Suran.QQ;
 /// 发送侧的几个"平台不报错但效果不对"的坑，集中放在这里，都是纯函数好单测：
 /// ① @ 人：群聊 @ 用富文本标记 <code>&lt;qqbot-at-user id=…/&gt;</code>（旧 <code>&lt;@openid&gt;</code> 即将弃用），且带 @ 的正文必须走 markdown（msg_type=2），纯文本里只会显示成字符。
 /// ② 引用回复：message_reference 与 markdown 互斥，同时给必须说清楚，不能悄悄丢一个。
-/// ③ 语音条：官方 file_type=3 只认 silk / wav / mp3，别的格式会掉成文件卡片；ffmpeg 只能解码不能编码，所以没配编码器就只能明确拒绝。
+/// ③ 语音条：file_type=3 只认 silk / wav / mp3，别的格式会掉成文件卡片；ffmpeg 只能解码不能编码，所以没配编码器就只能明确拒绝。
 /// ④ 「正在输入」帧：msg_type=6 也占被动回复额度，不限帧会把 4~5 次窗口吃光。
 /// </summary>
 static class QQSendPolish
@@ -56,7 +56,7 @@ static class QQSendPolish
     {
         List<string> suspicious = openids.Where(openid => IsAtEveryone(openid) == false)
             .Where(openid => openid.Length is < 16 or > 64).ToList();
-        return suspicious.Count == 0 ? "" : "这些不像 openid（官方是 32 位十六进制串）：" + string.Join("、", suspicious)
+        return suspicious.Count == 0 ? "" : "这些不像 openid（是 32 位十六进制串）：" + string.Join("、", suspicious)
             + "。openid 就在对方消息头的方括号里；上下文里没有再用 QQFindPerson 查，别用昵称——昵称任何人都能改成一样的";
     }
 
@@ -64,7 +64,7 @@ static class QQSendPolish
     public static string ReferenceProblem(bool markdown, string quoteMessageId) =>
         markdown == false || quoteMessageId.Trim().Length == 0
             ? ""
-            : "引用回复（message_reference）与 markdown 互斥，官方只会认一个：要么去掉 markdown 走纯文本+引用，要么保留 markdown 放弃引用";
+            : "引用回复（message_reference）与 markdown 互斥，只会认一个：要么去掉 markdown 走纯文本+引用，要么保留 markdown 放弃引用";
 
     /// <summary>语音要不要转、能不能转：三态分开，别让"没装编码器"变成默默发个文件。
     /// 平台 file_type=3 现在直接认 silk/wav/mp3，只有别的格式才必须转成 silk</summary>
@@ -81,7 +81,7 @@ static class QQSendPolish
             {
                 return "";
             }
-            return "官方 file_type=3 只认 silk / wav / mp3，" + extension + " 传上去会掉成文件卡片而不是语音条；"
+            return "file_type=3 只认 silk / wav / mp3，" + extension + " 传上去会掉成文件卡片而不是语音条；"
                 + "要发语音条请在配置里给「语音·silk 编码器」（一个装了 pilk 的 python.exe 与本插件 tools\\to_silk.py），或先转成上面三种格式之一";
         }
         return "";

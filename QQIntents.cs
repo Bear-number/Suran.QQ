@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace Suran.QQ;
 
-/// <summary>网关 IDENTIFY 用的 intents 位与可读名称。位值取自官方文档事件订阅页，
+/// <summary>网关 IDENTIFY 用的 intents 位与可读名称。位值取自文档事件订阅页，
 /// 群里/私聊消息是 1&lt;&lt;25，群成员变化 1&lt;&lt;24（白名单能力），互动 1&lt;&lt;26，消息审核 1&lt;&lt;27。</summary>
 static class QQIntents
 {

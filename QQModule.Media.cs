@@ -18,7 +18,7 @@ using Alife.Function.FunctionCaller;
 namespace Suran.QQ;
 
 /// <summary>
-/// 富媒体与素材。官方两条上传路线在这里都实现了，并且**按大小自动选**：
+/// 富媒体与素材。两条上传路线在这里都实现了，并且**按大小自动选**：
 /// 整文件路线（/files 直接给 url 或 base64）与分片路线（upload_prepare → 逐片 PUT 预签名 URL → upload_part_finish → /files 带 upload_id）。
 /// 平台标的软限制是图 20MB / 视频 30MB / 语音 20MB / 文件 200MB，**超软限制会被降级成文件类型**，超 200MB 直接报错。
 /// 另外单独一条「素材管理」（2026-10-21 新增）：图片传上去拿 qqbot-media:// 引用写进 markdown，单张 ≤10MB、每机器人 100 张、90 天滑动过期。
@@ -826,7 +826,7 @@ public partial class QQModule
 
             // 最后按文件发：原图还在，点开就能看
             await SendMediaFileAsync(isGroup, target, 4, original);
-            interactor.Poke("[QQ官方] 动图按图片发不出去，已降级成文件发出：" + Path.GetFileName(original));
+            interactor.Poke("[QQ] 动图按图片发不出去，已降级成文件发出：" + Path.GetFileName(original));
         }
         finally
         {

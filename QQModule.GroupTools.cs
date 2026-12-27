@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace Suran.QQ;
 
 /// <summary>
-/// 群聊管理与按钮键盘那一半工具。接口形状全部按官方文档当前版本抄（每页/每批的上限、QPM、错误码都写在说明里）：
+/// 群聊管理与按钮键盘那一半工具。接口形状全部按文档当前版本抄（每页/每批的上限、QPM、错误码都写在说明里）：
 /// 这些能力大多标着「白名单/内邀」，没权限时平台回 11253——本文件的做法是**如实把 11253 报回去**，
 /// 不猜默认值、不假装成功。
 /// </summary>
@@ -326,7 +326,7 @@ public partial class QQModule
     {
         if (value.Trim().Length == 0)
         {
-            throw new Exception(name + " 不能为空（官方给的是 32 位十六进制 openid，不是群里那串数字）");
+            throw new Exception(name + " 不能为空（给的是 32 位十六进制 openid，不是群里那串数字）");
         }
         return value.Trim();
     }
@@ -365,7 +365,7 @@ public partial class QQModule
     ///   [{"label":"A","data":"a"}, ...] —— 自动包成一行
     ///   [[{...}],[{...}]]               —— 每项一行
     /// 返回 null 时 problem 说明哪里不对。硬限制按平台：≤5 行 × 每行 ≤5 列、style 0/1/3/4、action.data ≤100 字符。
-    /// type=2 指令按钮在单聊默认补 enter=true（官方默认 false 只会把内容插进输入框，用户会以为按钮坏了）。
+    /// type=2 指令按钮在单聊默认补 enter=true（默认 false 只会把内容插进输入框，用户会以为按钮坏了）。
     /// </summary>
     KeyboardPlan BuildKeyboard(string keyboardJson, bool isGroup, out string problem)
     {
@@ -384,7 +384,7 @@ public partial class QQModule
         JsonArray rows;
         if (parsed is JsonObject keyboard && keyboard["content"] is JsonObject content && content["rows"] is JsonArray contentRows)
         {
-            // 官方原样结构 keyboard.content.rows
+            // 原样结构 keyboard.content.rows
             rows = contentRows;
         }
         else if (parsed is JsonObject flatKeyboard && flatKeyboard["rows"] is JsonArray existingRows)
@@ -572,7 +572,7 @@ public partial class QQModule
             return null;
         }
 
-        // 指令按钮默认「点一下就发」；显式写了 enter 就听它的。官方标注 enter 仅单聊可用，群聊不带这个字段
+        // 指令按钮默认「点一下就发」；显式写了 enter 就听它的。标注 enter 仅单聊可用，群聊不带这个字段
         bool enter = actionType == 2;
         if (action != null && bool.TryParse(NodeText(action, "enter"), out bool explicitEnter))
         {
@@ -820,7 +820,7 @@ public partial class QQModule
             DetailLog("按钮点击被策略拦下：" + reason + "｜data=" + data + "｜user=" + senderId);
             if (Configuration.ButtonNotifyOnLimit)
             {
-                interactor.Poke("[QQ官方按钮] " + (senderId.Length > 0 ? senderId + " 的点击" : "有人的点击")
+                interactor.Poke("[QQ按钮] " + (senderId.Length > 0 ? senderId + " 的点击" : "有人的点击")
                     + "被策略拦下：" + reason + "（data=" + data + "），这条没有转给模型。");
             }
             if (Configuration.ButtonNotifyUserOnLimit && Configuration.ButtonLimitNotifyText.Trim().Length > 0)

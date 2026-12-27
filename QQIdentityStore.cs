@@ -12,7 +12,7 @@ namespace Suran.QQ;
 /// <summary>
 /// 身份通讯录：openid → 昵称/QQ号/备注名，以及群 openid → 群名。
 ///
-/// 为什么需要它：官方接口在**单聊里 `author.username` 恒为空串**，而且 OpenAPI 没有任何"按 openid 查用户资料"
+/// 为什么需要它：接口在**单聊里 `author.username` 恒为空串**，而且 OpenAPI 没有任何"按 openid 查用户资料"
 /// 的接口（`/users/@me` 只回机器人自己，`union_openid`/`union_user_account` 要特殊申请+内邀）。
 /// 破解靠一个实测事实：**私聊的 user_openid 与群里的 member_openid 是同一个值**，
 /// 而群消息是带 `username` 的 —— 所以通讯录必须**跨场景共享**：群里认识过的人，私聊也认得。

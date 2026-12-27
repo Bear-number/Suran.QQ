@@ -268,7 +268,7 @@ public partial class QQModule
             {
                 text = ((await task) ?? "").Trim();
             }
-            // 官方实现把 API 报错也当普通字符串返回（以【开头），别让它进上下文
+            // 实现把 API 报错也当普通字符串返回（以【开头），别让它进上下文
             if (text.Length == 0)
             {
                 return null;

@@ -132,7 +132,7 @@ internal sealed class QQConfigFields
             Hint(b, ref i, "C2C_MESSAGE_CREATE / GROUP_AT_MESSAGE_CREATE / GROUP_MESSAGE_CREATE 等。关掉就什么都收不到。");
 
             Switch(b, ref i, "群成员变化与加群申请", cfg.IntentGroupMember, v => cfg.IntentGroupMember = v);
-            Hint(b, ref i, "官方标注是白名单能力；没开权限时连接会被平台以关闭码 4014 断掉，那时把这一项关掉。");
+            Hint(b, ref i, "标注是白名单能力；没开权限时连接会被平台以关闭码 4014 断掉，那时把这一项关掉。");
 
             Switch(b, ref i, "按钮互动", cfg.IntentInteraction, v => cfg.IntentInteraction = v);
             Hint(b, ref i, "INTERACTION_CREATE：用户点消息按钮或快捷菜单。要用键盘按钮才需要开。");
@@ -187,7 +187,7 @@ internal sealed class QQConfigFields
 
             Number(b, ref i, "事件去重保留（分钟）", cfg.DedupTtlMinutes,
                 v => cfg.DedupTtlMinutes = v, 1, 1440);
-            Hint(b, ref i, "同一 msg_id 官方可能重复推送，这段时间内见过的 id 直接吞掉，默认 30 分钟。");
+            Hint(b, ref i, "同一 msg_id 可能重复推送，这段时间内见过的 id 直接吞掉，默认 30 分钟。");
 
             Number(b, ref i, "双副本宽限（秒）", cfg.DoubleCopyGraceSeconds,
                 v => cfg.DoubleCopyGraceSeconds = v, 0, 5);
@@ -235,7 +235,7 @@ internal sealed class QQConfigFields
                 + "默认关：不在会话里主动插话。");
 
             LabeledSelect(b, ref i, cfg.AtMarkupStyle, v => cfg.AtMarkupStyle = v, AtStyleOptions);
-            Hint(b, ref i, "发送 @ 时用的标记形态。默认 new 是官方现行格式；legacy 旧协议即将弃用，仅在老环境 @ 不出来时才切。");
+            Hint(b, ref i, "发送 @ 时用的标记形态。默认 new 是现行格式；legacy 旧协议即将弃用，仅在老环境 @ 不出来时才切。");
 
             Switch(b, ref i, "含 @ 强制 markdown", cfg.AtForceMarkdown, v => cfg.AtForceMarkdown = v);
             Hint(b, ref i, "开：正文里出现 @ 标记就自动按 markdown 发；关：可能显示成原始标记。");
@@ -309,7 +309,7 @@ internal sealed class QQConfigFields
     public void GroupListen(RenderTreeBuilder b, ref int start, QQConfig cfg)
     {
         int i = start;
-        Panel(b, ref i, "群监听（官方通道）", () =>
+        Panel(b, ref i, "群监听", () =>
         {
             Hint(b, ref i, "每个群的实时状态与监听开关在工作台「状态」页签里；这里只配监听规则。"
                 + "「群消息·全量注入策略」选「群监听」时生效：唤醒词 / @（含 @全体成员）/ 戳一戳机器人 / 概率任一命中就开始听这个群，"
@@ -389,7 +389,7 @@ internal sealed class QQConfigFields
         {
             Input(b, ref i, "silk 编码器（python.exe）", cfg.SilkEncoderPath, v => cfg.SilkEncoderPath = v,
                 "留空 = 自动用运行时 python");
-            Hint(b, ref i, "官方语音条要 silk，而 ffmpeg 只能解码不能编码，所以需要一个装了 pilk 的 python。"
+            Hint(b, ref i, "语音条要 silk，而 ffmpeg 只能解码不能编码，所以需要一个装了 pilk 的 python。"
                 + "留空时自动用宿主运行时里的 python + 插件自带 tools/to_silk.py。");
 
             Input(b, ref i, "编码器参数", cfg.SilkEncoderArgs, v => cfg.SilkEncoderArgs = v,
@@ -441,7 +441,7 @@ internal sealed class QQConfigFields
                 + "开：第一册常驻系统提示词。其余两册（<QQManage/>、<QQChannel/>）始终按需注入。改完要重载插件。");
 
             TextArea(b, ref i, "常用功能提示词", cfg.MainPrompt, v => cfg.MainPrompt = v,
-                "留空用默认模板：发消息、markdown、按钮、媒体、语音、撤回、找人、群管理");
+                "留空用默认模板：发消息、互动与撤回、查人与查群、群管理、表情与存图");
             Hint(b, ref i, "注入主 LLM 系统提示词，只写常用出口；模板里写 {表情库} 的位置会换成当前表情清单。"
                 + "QQ 身份、「总要求」和「社交风格」始终追加在末尾，模板里不用重复。");
 
@@ -506,18 +506,18 @@ internal sealed class QQConfigFields
 
         Panel(b, ref i, "互动提示", () =>
         {
-            Switch(b, ref i, "群消息附加", cfg.InteractionHintEnabled, v => cfg.InteractionHintEnabled = v);
-            Hint(b, ref i, "开：每条群消息末尾加一句，把引用、表情包、撤回这些互动标签和参数直接摆出来，省得模型自己去猜；私聊不加。");
+            Switch(b, ref i, "消息附加", cfg.InteractionHintEnabled, v => cfg.InteractionHintEnabled = v);
+            Hint(b, ref i, "开：每条群聊或私聊消息末尾加一句，把引用、表情包、撤回这些互动标签和参数直接摆出来，省得模型自己去猜。");
 
             Number(b, ref i, "附加概率（%）", cfg.InteractionHintProbability, v => cfg.InteractionHintProbability = v, 0, 100);
-            Hint(b, ref i, "每条群消息加提示的概率，100 = 每条都加，0 = 都不加。");
+            Hint(b, ref i, "每条消息加提示的概率，100 = 每条都加，0 = 都不加。");
 
             Switch(b, ref i, "被@或引用时回引", cfg.QuoteBackHintEnabled, v => cfg.QuoteBackHintEnabled = v);
             Hint(b, ref i, "开：有人@你或引用你的消息时，在提示末尾补一句回引建议。");
 
             TextArea(b, ref i, "提示正文", cfg.InteractionHintText, v => cfg.InteractionHintText = v,
                 "留空用内置那句，点下面「查看默认」看原文");
-            Hint(b, ref i, "占位符：{uin} 发言人 openid、{nick} 昵称、{scope} 群 openid、{type} 固定 group。");
+            Hint(b, ref i, "占位符：{uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private。");
             ShowDefault(b, ref i, QQConfig.DefaultInteractionHintText);
         });
         start = i;

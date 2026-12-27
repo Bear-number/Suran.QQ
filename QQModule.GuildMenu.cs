@@ -24,7 +24,7 @@ public partial class QQModule
     static readonly string[] panelScopes = ["c2c", "group", "channel", "dm"];
 
     [XmlFunction(FunctionMode.OneShot)]
-    [Description("列出你加入的 QQ官方频道（guild）：频道 ID、名称、成员数、是否自己建的。注意频道与 QQ官方群是两套东西")]
+    [Description("列出你加入的 QQ频道（guild）：频道 ID、名称、成员数、是否自己建的。注意频道与 QQ群是两套东西")]
     public async Task QQMyGuilds()
     {
         JsonElement body = await RequireRest().GetAsync("/users/@me/guilds", DestroyCancellationToken);

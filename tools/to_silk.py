@@ -3,7 +3,7 @@
 r"""pcm → silk 封装器：给 Suran.QQ 的「语音·silk 编码器」用。
 （ffmpeg 那一步由插件先跑好，这里只负责 pcm → silk。）
 
-为什么需要它：官方 file_type=3 的语音条要 silk，而 **ffmpeg 只能解码 silk、不能编码**，
+为什么需要它：file_type=3 的语音条要 silk，而 **ffmpeg 只能解码 silk、不能编码**，
 编码必须用 Silk 专有实现（pilk 是它的 Rust 绑定 + Python 轮子）。
 
 插件配置（用 Alife 自带的解释器）：
@@ -15,7 +15,7 @@ r"""pcm → silk 封装器：给 Suran.QQ 的「语音·silk 编码器」用。
 
 注意：pilk 的 Windows 轮子只出到 **cp311**，3.12 只能拿到源码包，
 装它要 Rust 工具链现编。装不上时有两条退路：
-    ① 打开配置「语音·放行非 silk 直传」——官方富媒体概述页写明语音支持 silk/mp3/wav/ogg，
+    ① 打开配置「语音·放行非 silk 直传」——富媒体概述页写明语音支持 silk/mp3/wav/ogg，
        很可能压根不用转码（限制表却只写 silk，两处矛盾，拿真接口试一次就有答案）；
     ② 确实要转码，就把上面两项换成一个有 cp311 轮子的解释器。
 

@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Components.Web;
 namespace Suran.QQ;
 
 /// <summary>
-/// QQ 官方机器人的设置页——和 BreezeTTS 一样「配置页只放简单设置」：
+/// QQ机器人的设置页——和 BreezeTTS 一样「配置页只放简单设置」：
 /// 这里只留凭据、连接状态和两个总开关；事件订阅、收信注入、听觉视觉、
-/// 发送格式、按钮、群监听、语音条、调试等全部在「角色工作台 → QQ官方」里。
+/// 发送格式、按钮、群监听、语音条、调试等全部在「角色工作台 → QQ」里。
 ///
 /// 字段控件由 <see cref="QQConfigFields"/> 提供，和工作台共用同一份代码。
 /// 本页直接改 <c>Configuration</c> 本体，保存交给框架渲染的按钮。
@@ -53,7 +53,7 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
 
         fields.Simple(b, ref i, Configuration);
 
-        QQConfigFields.Panel(b, ref i, "完整功能在「角色工作台 → QQ官方」", () =>
+        QQConfigFields.Panel(b, ref i, "完整功能在「角色工作台 → QQ」", () =>
         {
             AddHint(b, ref i, "事件订阅、收信与注入、听觉与视觉、发送与格式、按钮、群监听规则、语音条、运行与调试，"
                 + "以及每个群的实时监听状态，都在工作台那一页。");
@@ -105,7 +105,7 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
         b.AddAttribute(i++, "class", "br-hero-title");
         b.OpenElement(i++, "span");
         b.AddAttribute(i++, "class", "br-title-line");
-        b.AddContent(i++, "把 QQ 官方机器人的消息，");
+        b.AddContent(i++, "把 QQ机器人的消息，");
         b.CloseElement();
         b.OpenElement(i++, "span");
         b.AddAttribute(i++, "class", "br-title-line br-title-line--accent");
@@ -121,7 +121,7 @@ public partial class QQModuleUI : ModuleUIBase<QQModule, QQConfig>
         b.OpenElement(i++, "p");
         b.AddAttribute(i++, "class", "br-hero-lead");
         b.AddContent(i++, "自己取 access_token 并续期、连 WebSocket 网关收事件，把 QQ 侧消息按会话形状注入 Alife，"
-            + "回复由模型调用发送工具发出。事件订阅、收信注入、群监听、语音条与调试都在「角色工作台 → QQ官方」里。");
+            + "回复由模型调用发送工具发出。事件订阅、收信注入、群监听、语音条与调试都在「角色工作台 → QQ」里。");
         b.CloseElement();
 
         b.OpenElement(i++, "div");

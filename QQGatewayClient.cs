@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace Suran.QQ;
 
 /// <summary>
-/// QQ 官方机器人的 WebSocket 网关客户端。协议形状照官方文档《事件订阅/网关》：
+/// QQ机器人的 WebSocket 网关客户端。协议形状照文档《事件订阅/网关》：
 /// 先取网关地址（<c>GET /gateway/bot</c> 带分片与连接数配额，退回 <c>GET /gateway</c>），连上收 op 10 Hello 拿
 /// <c>heartbeat_interval</c>（**毫秒、平台下发，不写死**），发 op 2 IDENTIFY（token 形如 <c>QQBot {access_token}</c>），
 /// 之后 op 0 Dispatch 是事件、op 7 要重连、op 9 会话作废、op 11 心跳回执。

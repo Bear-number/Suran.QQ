@@ -5,11 +5,11 @@ using System.Threading.Tasks;
 namespace Suran.QQ;
 
 /// <summary>
-/// 群名 / 昵称补齐：官方事件里 `group_name` 经常是空的，私聊事件连 `author.username` 都是空串。
+/// 群名 / 昵称补齐：事件里 `group_name` 经常是空的，私聊事件连 `author.username` 都是空串。
 /// 所以第一次遇到这种消息时，后台补一次对应接口，把结果写进通讯录；下一条消息起就能显示真名。
 ///
 /// 两个接口都可能是白名单（错误码 11253），拿不到就安静降级，不影响收发。
-/// 注意：官方 OpenAPI 本身不暴露 QQ 号，能拿到的只有 openid 和 union_user_account，
+/// 注意：OpenAPI 本身不暴露 QQ 号，能拿到的只有 openid 和 union_user_account，
 /// 所以「号码」只能靠人工绑定（QQBindIdentity），不能自动补。
 /// </summary>
 public partial class QQModule
