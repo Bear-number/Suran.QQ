@@ -202,8 +202,11 @@ public partial class QQModule
         Match speaker = GroupSpeakerPattern.Matches(message).Cast<Match>().LastOrDefault();
         string uin = speaker?.Groups[1].Value ?? scopeId;
         string nick = speaker?.Groups[2].Value ?? "对方";
+        string defaultTemplate = targetType == "private"
+            ? QQConfig.DefaultPrivateInteractionHintText
+            : QQConfig.DefaultInteractionHintText;
         string template = string.IsNullOrWhiteSpace(Configuration.InteractionHintText)
-            ? QQConfig.DefaultInteractionHintText
+            ? defaultTemplate
             : Configuration.InteractionHintText;
         StringBuilder hint = new(template
             .Replace("{scope}", scopeId)

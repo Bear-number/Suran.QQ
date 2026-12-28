@@ -43,11 +43,15 @@ public class QQConfig
     public int InteractionHintProbability { get; set; } = 100;
 
     [DisplayName("互动·提示正文")]
-    [Description("留空用内置那句；占位符 {uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private")]
-    public string InteractionHintText { get; set; } = DefaultInteractionHintText;
+    [Description("留空用内置默认（群聊带引用句，私聊不带）；占位符 {uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private")]
+    public string InteractionHintText { get; set; } = "";
 
     public const string DefaultInteractionHintText = """
         (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 发表情包 <QQSendMedia targetId="{scope}" targetType="{type}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张；库里没对味的用 <QQSearchEmoji keyword="关键词" targetId="{scope}" targetType="{type}"/> 直接搜一张发出去） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        """;
+
+    public const string DefaultPrivateInteractionHintText = """
+        (可随手互动：发表情包 <QQSendMedia targetId="{scope}" targetType="private" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张；库里没对味的用 <QQSearchEmoji keyword="关键词" targetId="{scope}" targetType="private"/> 直接搜一张发出去） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
         """;
 
     [DisplayName("互动·被@或引用时回引")]

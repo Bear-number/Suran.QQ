@@ -516,9 +516,9 @@ internal sealed class QQConfigFields
             Hint(b, ref i, "开：有人@你或引用你的消息时，在提示末尾补一句回引建议。");
 
             TextArea(b, ref i, "提示正文", cfg.InteractionHintText, v => cfg.InteractionHintText = v,
-                "留空用内置那句，点下面「查看默认」看原文");
-            Hint(b, ref i, "占位符：{uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private。");
-            ShowDefault(b, ref i, QQConfig.DefaultInteractionHintText);
+                "留空用内置默认，点下面「查看默认」看原文");
+            Hint(b, ref i, "占位符：{uin} 发言人 openid、{nick} 昵称、{scope} 会话 openid（群或私聊）、{type} 会话类型 group / private。留空时群聊带引用句，私聊不带引用。");
+            ShowDefault(b, ref i, "群聊：\n" + QQConfig.DefaultInteractionHintText + "\n\n私聊：\n" + QQConfig.DefaultPrivateInteractionHintText);
         });
         start = i;
     }
