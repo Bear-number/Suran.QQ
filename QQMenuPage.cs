@@ -22,7 +22,7 @@ namespace Suran.QQ;
 ///
 /// 配置改的是草稿，底部点「保存设置」才落盘；误改可以「撤销改动」。
 /// </summary>
-[CharacterMenu("QQ", "message", 10)]
+[CharacterMenu("QQ", "message", -1)]
 public sealed class QQMenuPage : CharacterMenu, IDisposable
 {
     [Inject]
