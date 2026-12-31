@@ -36,7 +36,42 @@ public partial class QQModule(
     ISpeechModel? speechModel = null
 ) : ChatBehaviour, IConfigurable<QQConfig>
 {
-    public QQConfig Configuration { get; set; } = null!;
+    QQConfig configuration = null!;
+    public QQConfig Configuration
+    {
+        get => configuration;
+        set
+        {
+            configuration = value;
+            if (promptReady)
+                InjectCommonPrompt();
+            ApplyDocumentMode();
+        }
+    }
+
+    bool promptReady;
+
+    XmlHandler? handler;
+    Action? documentEntry;
+    bool handlerResident;
+    bool handlerReady;
+
+    /// <summary>设置页保存后切换文档注入方式（常驻 / 隐式），不用重载插件。</summary>
+    void ApplyDocumentMode()
+    {
+        if (!handlerReady || handler == null)
+            return;
+        bool resident = Configuration?.DocumentAlwaysResident ?? false;
+        if (resident == handlerResident)
+            return;
+        handlerResident = resident;
+        functionCaller.UnregisterHandler(handler);
+        documentEntry?.Invoke();
+        documentEntry = null;
+        functionCaller.RegisterHandler(handler, resident ? DocumentMode.Explicit : DocumentMode.None, cancellationToken: DestroyCancellationToken);
+        if (!resident)
+            documentEntry = DocumentEntry.Attach(functionCaller, handler, text => interactor.Poke(text), cancellationToken: DestroyCancellationToken);
+    }
 
     const string usersPath = "/v2/users/";
     const string groupsPath = "/v2/groups/";
@@ -156,7 +191,7 @@ public partial class QQModule(
     protected override Task OnAwake()
     {
         XmlHandler all = new(this);
-        XmlHandler handler = new(this)
+        handler = new(this)
         {
             Description = "收发 QQ群聊/私聊消息、发富媒体和按钮、找人和查群时用。",
             Explanation = "目标 ID 是 32 位十六进制 openid，不是 QQ 号也不是群号：群用 group_openid，私聊用 user_openid。"
@@ -216,13 +251,14 @@ public partial class QQModule(
             DocumentMode.None,
             cancellationToken: DestroyCancellationToken);
         if (!resident)
-        {
-            DocumentEntry.Attach(functionCaller, handler, text => interactor.Poke(text), DestroyCancellationToken);
-        }
+            documentEntry = DocumentEntry.Attach(functionCaller, handler, text => interactor.Poke(text), DestroyCancellationToken);
         DocumentEntry.Attach(functionCaller, manage, text => interactor.Poke(text), DestroyCancellationToken);
         DocumentEntry.Attach(functionCaller, channel, text => interactor.Poke(text), DestroyCancellationToken);
+        handlerResident = resident;
+        handlerReady = true;
 
         InjectCommonPrompt();
+        promptReady = true;
         return Task.CompletedTask;
     }
 

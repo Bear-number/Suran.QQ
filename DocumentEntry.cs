@@ -16,7 +16,7 @@ namespace Suran.QQ;
 static class DocumentEntry
 {
     /// <summary>登记入口标签。poke 用来把文档推给模型（一般是 Interactor.Poke），随 cancellationToken 注销。</summary>
-    public static void Attach(XmlFunctionCaller caller, XmlHandler source, Action<string> poke, CancellationToken cancellationToken)
+    public static Action Attach(XmlFunctionCaller caller, XmlHandler source, Action<string> poke, CancellationToken cancellationToken)
     {
         string tag = XmlFunctionCaller.GetDocumentTag(source);
         XmlHandler entry = new(source.Name + "_Trigger")
@@ -41,6 +41,7 @@ static class DocumentEntry
         };
         caller.HandlerTable.Register(entry);
         cancellationToken.Register(() => caller.HandlerTable.Unregister(entry));
+        return () => caller.HandlerTable.Unregister(entry);
     }
 
     /// <summary>整份文档，排版与框架的常驻文档一致（同一个 [工具文档(名字)] 头）。</summary>
