@@ -1028,7 +1028,7 @@ public partial class QQModule(
         ".ini", ".toml", ".cs", ".py", ".js", ".ts", ".html", ".css", ".sql", ".bat", ".ps1", ".sh"
     ];
 
-    /// <summary>附件说明：语音优先用平台自带识别文本，没有才本地转写；图片/视频给链接；文本类文件按配置读入上下文。</summary>
+    /// <summary>附件说明：语音优先用平台自带识别文本，没有才本地转写；图片/视频/音频/文件按统一标签给出；文本类文件按配置读入上下文。</summary>
     async Task<string> DescribeAttachmentsAsync(JsonElement data)
     {
         List<string> lines = new();
@@ -1036,6 +1036,10 @@ public partial class QQModule(
         {
             string contentType = QQJson.Text(item, "content_type");
             string url = QQJson.Text(item, "url");
+            if (url.Length == 0)
+            {
+                continue;
+            }
             if (contentType == "voice")
             {
                 string platformAsr = QQJson.Text(item, "asr_refer_text").Trim();
@@ -1046,19 +1050,30 @@ public partial class QQModule(
                 }
                 string wavUrl = QQJson.Text(item, "voice_wav_url").Trim();
                 string heard = await TryHearVoiceAsync(wavUrl.Length > 0 ? wavUrl : url, wavUrl.Length > 0 ? ".wav" : ".silk");
-                lines.Add(heard != null ? "\n[语音内容（本地识别）]" + heard : "\n[附件:语音]");
+                lines.Add(heard != null ? "\n[语音内容（本地识别）]" + heard : "\n[音频: " + url + "]");
                 continue;
             }
-            string label = contentType switch
-            {
-                "image/jpeg" or "image/png" or "image/gif" => "图片",
-                "video/mp4" => "视频",
-                "file" => "文件",
-                _ => contentType.Length > 0 ? contentType : "附件"
-            };
             string fileName = QQJson.Text(item, "filename");
             bool isImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
-            lines.Add("\n[附件:" + label + "] " + url);
+            if (isImage)
+            {
+                lines.Add("\n[图片: " + url + "]");
+            }
+            else if (contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add("\n[视频: " + url + "]");
+            }
+            else if (contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
+                || contentType.Contains("voice", StringComparison.OrdinalIgnoreCase))
+            {
+                lines.Add("\n[音频: " + url + "]");
+            }
+            else
+            {
+                lines.Add(fileName.Length > 0
+                    ? "\n[文件: " + fileName + ", 下载地址: " + url + "]"
+                    : "\n[文件: " + url + "]");
+            }
 
             if (isImage)
             {
@@ -1079,34 +1094,37 @@ public partial class QQModule(
         return string.Join("", lines);
     }
 
-    /// <summary>结构化卡片（message_type=3 + ark_data）转成一行可读说明：[卡片: 类型 - 标题 - 描述 - 链接]。</summary>
+    /// <summary>结构化卡片（message_type=3 + ark_data）转成一行可读说明：[分享卡片: 标题, 描述, 链接]。</summary>
     static string DescribeArkCard(JsonElement data)
     {
         if (data.TryGetProperty("ark_data", out JsonElement ark) == false || ark.ValueKind != JsonValueKind.Object)
         {
-            return "[卡片]";
+            return "[分享卡片]";
         }
-        string kind = QQJson.Text(ark, "ark_name").Trim();
-        string title = "";
+        string title = QQJson.Text(ark, "prompt").Trim();
         string desc = "";
         string url = "";
         if (ark.TryGetProperty("fields", out JsonElement fields) && fields.ValueKind == JsonValueKind.Object)
         {
-            title = ReadArkField(fields, "title");
+            if (title.Length == 0)
+            {
+                title = ReadArkField(fields, "title");
+            }
             desc = ReadArkField(fields, "desc");
             url = ReadArkField(fields, "jump_url");
         }
+        return FormatCard(title, desc, url);
+    }
+
+    /// <summary>标题原样保留卡片自带的 [类型] 前缀；描述/链接和标题（去掉前缀后）相同就不重复列。</summary>
+    static string FormatCard(string title, string desc, string url)
+    {
+        string bareTitle = Regex.Replace(title, @"^\[[^\]]*\]", "").Trim();
         List<string> parts = new();
-        if (kind.Length > 0) parts.Add(kind);
         if (title.Length > 0) parts.Add(title);
-        if (desc.Length > 0) parts.Add(desc);
-        if (url.Length > 0) parts.Add(url);
-        if (parts.Count == 0)
-        {
-            string prompt = QQJson.Text(ark, "prompt").Trim();
-            return prompt.Length > 0 ? "[卡片] " + prompt : "[卡片]";
-        }
-        return "[卡片: " + string.Join(" - ", parts) + "]";
+        if (desc.Length > 0 && desc != title && desc != bareTitle) parts.Add(desc);
+        if (url.Length > 0 && url != title && url != desc && url != bareTitle) parts.Add(url);
+        return parts.Count > 0 ? "[分享卡片: " + string.Join(", ", parts) + "]" : "[分享卡片]";
     }
 
     /// <summary>戳一戳（message_type=104 + nudge）拼成一行：[戳一戳] 小华 → 机器人123（戳一戳）。</summary>
