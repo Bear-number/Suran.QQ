@@ -47,7 +47,7 @@ public class QQConfig
     public string InteractionHintText { get; set; } = "";
 
     public const string DefaultInteractionHintText = """
-        (可随手互动：<QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 发表情包 <QQSendMedia targetId="{scope}" targetType="{type}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张；库里没对味的用 <QQSearchEmoji keyword="关键词" targetId="{scope}" targetType="{type}"/> 直接搜一张发出去） / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
+        (可随手互动：发表情包 <QQSendMedia targetId="{scope}" targetType="{type}" localPath="表情库名" mediaType="image"/>（分类名随机一张，单个表情名发那张；库里没对味的用 <QQSearchEmoji keyword="关键词" targetId="{scope}" targetType="{type}"/> 直接搜一张发出去） / <QQSend quoteMessageId="last">要回的话</QQSend> 引用{nick}这条 / 正文里直接写 Unicode 表情（👍😂） / <QQRecall/> 撤自己刚发的——都是完整回应，无需说明)
         """;
 
     public const string DefaultPrivateInteractionHintText = """
